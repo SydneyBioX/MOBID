@@ -77,7 +77,8 @@ select_features_for_ratios <- function(x_list,
     x_list = x_list,
     y_list = y_list,
     contrast = contrast,
-    assay = assay
+    assay = assay,
+    caller = "select_features_for_ratios"
   )
 
   stable_genes <- .select_stable_genes(

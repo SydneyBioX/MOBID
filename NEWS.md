@@ -114,6 +114,12 @@ distributed from GitHub, and several of the changes below alter results.
 * `fit_np_panel()` fits a one-term panel with plain logistic regression
   instead of failing in `glmnet`.
 * ROC computation rejects missing scores.
+* `select_de_features()`, `select_features_for_ratios()` and
+  `select_transferable_features()` name the cohort that lacks one of the
+  classes instead of failing inside the modelling code.
+* `register_metric()` checks that the metric has `truth` and `scores`
+  arguments, and a metric declared as `function(truth, scores)` is no longer
+  passed arguments it does not accept.
 
 ## Documentation
 

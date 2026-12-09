@@ -87,18 +87,36 @@ select_transferable_features <- function(x_list,
   }
 
   lambda_vec <- .resolve_lambda_vector(lambda, length(matrices))
+  # glmnet refuses a binomial fit with fewer than two samples of a class.
+  .require_classes_per_cohort(
+    responses, cohort_names, "select_transferable_features",
+    min_per_class = 2L
+  )
 
   ridge_results <- lapply(seq_along(matrices), function(i) {
     x_mat <- matrices[[i]]
     y_vec <- responses[[i]]
 
     if (is.null(lambda_vec)) {
-      cv_fit <- glmnet::cv.glmnet(
-        x = x_mat,
-        y = y_vec,
-        alpha = 0,
-        family = "binomial",
-        standardize = standardize
+      cv_fit <- tryCatch(
+        glmnet::cv.glmnet(
+          x = x_mat,
+          y = y_vec,
+          alpha = 0,
+          family = "binomial",
+          standardize = standardize
+        ),
+        error = function(e) {
+          stop(
+            "Cross-validated ridge regression failed in cohort '",
+            cohort_names[[i]], "' (", sum(y_vec == 1L), " positive, ",
+            sum(y_vec == 0L), " negative samples): ", conditionMessage(e),
+            " Choosing the penalty by cross-validation needs several samples ",
+            "of each class in every fold; supply `lambda`, or remove or pool ",
+            "the cohort.",
+            call. = FALSE
+          )
+        }
       )
       chosen_lambda <- if (lambda_choice == "lambda_min") {
         cv_fit$lambda.min

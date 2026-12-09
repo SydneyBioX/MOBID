@@ -468,6 +468,41 @@ NULL
   )
 }
 
+#' Require Both Classes in Every Cohort
+#'
+#' Selectors that estimate an effect within each cohort (a per-cohort limma
+#' fit or ridge regression) cannot use a cohort that lacks one of the classes.
+#' Stops with a message naming the first such cohort, instead of letting the
+#' modelling code fail with an error about contrasts or matrix dimensions.
+#'
+#' @param responses List of per-cohort responses, either `No`/`Yes` factors or
+#'   0/1 integers, as returned by `.prepare_selection_inputs()`.
+#' @param cohort_names Character vector of cohort names.
+#' @param caller Name of the exported function, for the message.
+#' @param min_per_class Smallest acceptable number of samples of each class.
+#' @return `TRUE`, invisibly.
+#' @noRd
+.require_classes_per_cohort <- function(responses, cohort_names, caller,
+                                        min_per_class = 1L) {
+  for (i in seq_along(responses)) {
+    y <- responses[[i]]
+    is_positive <- if (is.factor(y)) y == "Yes" else y == 1L
+    n_positive <- sum(is_positive, na.rm = TRUE)
+    n_negative <- sum(!is_positive, na.rm = TRUE)
+    if (min(n_positive, n_negative) < min_per_class) {
+      stop(
+        "Cohort '", cohort_names[[i]], "' has ", n_positive, " positive and ",
+        n_negative, " negative sample(s). `", caller, "()` estimates the ",
+        "effect within each cohort and needs at least ", min_per_class,
+        " of each class in every cohort. Remove that cohort, or pool it with ",
+        "another, before selecting features.",
+        call. = FALSE
+      )
+    }
+  }
+  invisible(TRUE)
+}
+
 #' Ensure Input is a List of Cohorts
 #'
 #' Wraps single objects in a list for consistent multi-cohort handling.

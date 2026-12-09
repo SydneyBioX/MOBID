@@ -32,6 +32,27 @@ test_that("metric registry allows addition and query of custom metrics", {
   rm("mean_score", envir = MOBID:::.metric_registry)
 })
 
+test_that("register_metric checks the metric's signature", {
+  expect_error(register_metric("bad_metric", "not a function"), "must be a function")
+  expect_error(register_metric("bad_metric", function(a) 1), "`truth` and `scores`")
+  expect_error(register_metric("", function(truth, scores) 1), "non-empty string")
+  expect_false("bad_metric" %in% names(metric_registry()))
+  expect_error(register_metric("auc", function(truth, scores) 1), "already registered")
+})
+
+test_that("a metric declared without `selected` or `...` can be used", {
+  register_metric("two_arg_metric", function(truth, scores) max(scores))
+  on.exit(rm("two_arg_metric", envir = MOBID:::.metric_registry))
+
+  objs <- define_objectives(c("two_arg_metric", "num_features"))
+  truth <- factor(c("No", "Yes"), levels = c("No", "Yes"))
+  expect_equal(
+    objs$two_arg_metric$fun(truth, c(0.4, 0.8), selected = c("a", "b"),
+                            cohort = c("c1", "c1")),
+    0.8
+  )
+})
+
 test_that("define_objectives constructs proper objective functions", {
   objs <- define_objectives(
     metrics = c("sensitivity", "num_features"),

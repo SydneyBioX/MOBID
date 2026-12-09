@@ -106,13 +106,15 @@ select_de_features <- function(x_list,
 #' @param y_list A binary response aligned with `x_list`.
 #' @param contrast Optional contrast string or list of strings.
 #' @param assay For `SummarizedExperiment` inputs, the assay name or index.
+#' @param caller Name of the exported function, used in error messages.
 #' @return A list with `t_matrix`, `se_matrix`, `feature_names`, and
 #'   `cohort_names`.
 #' @noRd
 .compute_limma_statistics <- function(x_list,
                                       y_list,
                                       contrast = NULL,
-                                      assay = NULL) {
+                                      assay = NULL,
+                                      caller = "select_de_features") {
   # Union alignment: a feature present in only some cohorts is still modelled
   # where it exists and padded with NA elsewhere, so partially-overlapping
   # cohorts still contribute evidence to the meta-analysis.
@@ -126,6 +128,7 @@ select_de_features <- function(x_list,
   responses <- prepared$responses
   cohort_names <- prepared$cohort_names
   feature_names <- prepared$feature_names
+  .require_classes_per_cohort(responses, cohort_names, caller)
 
   t_list <- vector("list", length(matrices))
   se_list <- vector("list", length(matrices))

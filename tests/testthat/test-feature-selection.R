@@ -479,3 +479,32 @@ test_that("select_nonredundant_features handles a single cohort, NAs, and option
     "at least three samples"
   )
 })
+
+test_that("selectors that model each cohort name a cohort lacking a class", {
+  sim <- simulate_expression_data(p = 30, n = 30, k = 3, seed = 11)
+  y_none <- sim$y_list
+  y_none[[2]] <- factor(rep("No", length(y_none[[2]])), levels = c("No", "Yes"))
+
+  expect_error(
+    select_de_features(sim$x_list, y_none, n_features = 5),
+    "Cohort 'cohort2' has 0 positive and 30 negative.*select_de_features"
+  )
+  expect_error(
+    select_features_for_ratios(sim$x_list, y_none),
+    "Cohort 'cohort2' has 0 positive.*select_features_for_ratios"
+  )
+  expect_error(
+    select_transferable_features(sim$x_list, y_none, n_features = 5),
+    "Cohort 'cohort2' has 0 positive.*at least 2 of each class"
+  )
+
+  # One case is enough for a limma contrast but not for a binomial ridge fit
+  y_one <- sim$y_list
+  y_one[[2]] <- factor(c("Yes", rep("No", length(y_one[[2]]) - 1L)),
+                       levels = c("No", "Yes"))
+  expect_length(select_de_features(sim$x_list, y_one, n_features = 5), 5)
+  expect_error(
+    select_transferable_features(sim$x_list, y_one, n_features = 5),
+    "Cohort 'cohort2' has 1 positive and 29 negative"
+  )
+})

@@ -103,13 +103,14 @@ NULL
 #' Register a metric function.
 #'
 #' @param name Unique identifier for the metric.
-#' @param fun Function implementing the metric. It is called with `truth`
-#'   (a factor with levels `"No"` and `"Yes"`, `"Yes"` being the positive
-#'   class), `scores` (the predicted probabilities of `"Yes"`) and `selected`
-#'   (the features of the candidate panel). Further arguments, such as the
-#'   cohort labels `cohort`, are passed by name, so the function should
-#'   accept `...`. It must return one finite number; a candidate for which it
-#'   returns `NA` or `NaN` is treated as infeasible.
+#' @param fun Function implementing the metric. It must have arguments named
+#'   `truth` and `scores`, and is called with `truth` (a factor with levels
+#'   `"No"` and `"Yes"`, `"Yes"` being the positive class), `scores` (the
+#'   predicted probabilities of `"Yes"`) and `selected` (the features of the
+#'   candidate panel). Further arguments, such as the cohort labels `cohort`,
+#'   are passed by name: a function with `...` receives all of them, one
+#'   without `...` only those it declares. It must return one finite number;
+#'   a candidate for which it returns `NA` or `NaN` is treated as infeasible.
 #' @param direction Either `"maximize"` or `"minimize"`.
 #' @param label Human-readable name.
 #' @param cutoff_dependent Logical; if `TRUE`, the metric depends on a probability
@@ -138,8 +139,21 @@ register_metric <- function(name, fun,
                              label = name,
                              cutoff_dependent = FALSE,
                              overwrite = FALSE) {
-  stopifnot(is.character(name), length(name) == 1L, nzchar(name))
-  stopifnot(is.function(fun))
+  if (!is.character(name) || length(name) != 1L || is.na(name) ||
+        !nzchar(name)) {
+    stop("`name` must be a single non-empty string.", call. = FALSE)
+  }
+  if (!is.function(fun)) {
+    stop("`fun` must be a function.", call. = FALSE)
+  }
+  fun_args <- names(formals(fun))
+  if (!"..." %in% fun_args && !all(c("truth", "scores") %in% fun_args)) {
+    stop(
+      "`fun` must have arguments named `truth` and `scores` (or accept ",
+      "`...`): metrics are called as fun(truth = , scores = , selected = ).",
+      call. = FALSE
+    )
+  }
   direction <- match.arg(direction)
   if (!overwrite && exists(name, envir = .metric_registry, inherits = FALSE)) {
     stop(sprintf("Metric '%s' is already registered.", name), call. = FALSE)
@@ -301,12 +315,13 @@ build_objectives <- function(metrics,
       # evaluate_panel()) override the parameters stored with the objective.
       extras_filtered <- extras_filtered[setdiff(names(extras_filtered),
                                                  names(dots))]
-      args <- c(
-        list(truth = truth, scores = estimate, selected = selected),
-        extras_filtered,
-        dots
-      )
-      do.call(fun, args)
+      core <- list(truth = truth, scores = estimate, selected = selected)
+      if (!has_dots) {
+        # A metric declared as function(truth, scores) is not handed
+        # `selected`, which it could not accept.
+        core <- core[names(core) %in% fun_formals]
+      }
+      do.call(fun, c(core, extras_filtered, dots))
     }
     list(
       label = entry$label,
