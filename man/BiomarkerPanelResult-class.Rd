@@ -32,6 +32,26 @@ fitting. For pairwise transforms, these are the ratio names (e.g., "A--B").}
 transformed features.}
 }}
 
+\section{Creating objects}{
+
+Objects of this class are returned by \code{\link[=fit_panel]{fit_panel()}}.
+}
+
+\section{Accessors}{
+
+\itemize{
+\item \code{\link[=panel_base_features]{panel_base_features()}}: the features to measure.
+\item \code{\link[=panel_features]{panel_features()}}: the model terms built from them.
+\item \code{\link[=panel_metrics]{panel_metrics()}}: objective values estimated during the search.
+\item \code{\link[=panel_model]{panel_model()}}: the fitted model.
+}
+}
+
+\section{Validity}{
+
+Feature names are not missing and \code{metrics} is a named vector.
+}
+
 \examples{
 sim <- simulate_expression_data(p = 30, n = 40, k = 2, seed = 1)
 opt <- optimize_panel(
@@ -45,4 +65,8 @@ panel <- fit_panel(opt, solution_id = 1)
 panel
 panel_base_features(panel)
 panel_metrics(panel)
+}
+\seealso{
+\code{\link[=evaluate_panel]{evaluate_panel()}}, \code{\link[=evaluate_panel_by_cohort]{evaluate_panel_by_cohort()}} and
+\code{\link[=calibrate_panel]{calibrate_panel()}}.
 }

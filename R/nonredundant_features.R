@@ -24,8 +24,10 @@ NULL
 #'
 #' @param x_list A matrix-like object, `SummarizedExperiment`, or list of such
 #'   objects. Rows represent samples and columns represent features.
-#' @param y_list A binary response aligned with `x_list`. Provide a list when
-#'   `x_list` is a list.
+#' @param y_list A binary response aligned with `x_list` (see
+#'   [ensure_binary_response()]), or a list of responses when `x_list` is a
+#'   list. For `SummarizedExperiment` inputs it may instead name a column of
+#'   `colData()`.
 #' @param n_features Number of features to return (default `50`).
 #' @param penalty How a candidate's redundancy with the already-selected
 #'   features is summarised: `"max"` (default) uses its largest |correlation|
@@ -50,6 +52,8 @@ NULL
 #' @seealso [select_de_features()], [select_ruleout_features()],
 #'   [compute_diversity()]
 #' @export
+#' @inheritSection select_de_features Input scale
+#' @inheritSection select_de_features Selection bias
 #' @examples
 #' sim <- simulate_expression_data(p = 300, n = 40, k = 3, seed = 1)
 #' selected <- select_nonredundant_features(

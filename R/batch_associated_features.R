@@ -78,6 +78,7 @@ NULL
 #' @seealso [construct_dual_stream_ratios()] for using the selected genes as
 #'   ratio denominators, [select_ruv_features()] for the label-free alternative.
 #'
+#' @inheritSection select_de_features Input scale
 #' @examples
 #' sim <- simulate_expression_data(p = 200, n = 30, k = 3, seed = 1)
 #' x <- do.call(rbind, sim$x_list)

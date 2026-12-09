@@ -33,11 +33,16 @@ optimize_panel(
 )
 }
 \arguments{
-\item{x}{Matrix-like object, \code{SummarizedExperiment}, or list of matrices /
-experiments representing one or more cohorts.}
+\item{x}{Training data for one cohort, or a list with one element per
+cohort. Each cohort is a numeric matrix or data frame with samples in
+rows and features in columns, or a \code{SummarizedExperiment} (features in
+rows, samples in columns, as usual for that class; see \code{assay}).}
 
-\item{y}{Binary response (\code{factor}, \code{character}, or \code{logical}) aligned with
-\code{x}. When \code{x} is a list, \code{y} must be a list of the same length.}
+\item{y}{Binary response (\code{factor}, \code{character}, \code{logical} or 0/1)
+aligned with the samples of \code{x}; see \code{\link[=ensure_binary_response]{ensure_binary_response()}} for how
+labels are mapped. When \code{x} is a list, \code{y} is a list of the same length.
+For \code{SummarizedExperiment} inputs \code{y} may instead be the name of a
+column of \code{colData(x)}, which is then looked up in every cohort.}
 
 \item{objectives}{Named list of objective descriptors as returned by
 \code{\link[=define_objectives]{define_objectives()}}.}

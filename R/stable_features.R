@@ -16,8 +16,10 @@ NULL
 #'
 #' @param x_list A matrix-like object, `SummarizedExperiment`, or list of such
 #'   objects. Rows represent samples and columns represent features.
-#' @param y_list A binary response aligned with `x_list`. Must be a factor with
-#'   levels `c("No", "Yes")`. Provide a list when `x_list` is a list.
+#' @param y_list A binary response aligned with `x_list` (see
+#'   [ensure_binary_response()]), or a list of responses when `x_list` is a
+#'   list. For `SummarizedExperiment` inputs it may instead name a column of
+#'   `colData()`.
 #' @param contrast Optional contrast string (or list of strings) passed to
 #'   [limma::makeContrasts()]. Defaults to `"Yes-No"`.
 #' @param n_stable Number of approximately invariant features to return
@@ -32,6 +34,8 @@ NULL
 #' @return A list with elements `stable` and `informative`, each containing a
 #'   character vector of feature identifiers.
 #' @export
+#' @inheritSection select_de_features Input scale
+#' @inheritSection select_de_features Selection bias
 #' @examples
 #' sim <- simulate_expression_data(p = 300, n = 40, k = 3, seed = 1)
 #' selected <- select_features_for_ratios(

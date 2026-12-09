@@ -19,11 +19,11 @@ Description: Constructs and evaluates compact biomarker panels from
     Inputs may be matrices or SummarizedExperiment objects, supplied singly or
     as lists of cohorts.
 License: GPL-3
-Depends: R (>= 4.6.0)
 Imports:
     methods,
     stats,
     utils,
+    grDevices,
     Rcpp,
     SummarizedExperiment,
     rlang,
@@ -41,11 +41,12 @@ Suggests:
     ggplot2,
     BiocStyle,
     nproc,
-    pkgload,
     ruv,
     emoa,
     patchwork,
-    magick
+    magick,
+    Matrix,
+    S4Vectors
 LinkingTo:
     Rcpp
 biocViews: Classification, FeatureExtraction, GeneExpression,

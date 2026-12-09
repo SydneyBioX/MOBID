@@ -18,8 +18,10 @@ select_de_features(
 objects. Rows represent samples and columns represent features. When a list
 is supplied each element is treated as an independent cohort.}
 
-\item{y_list}{A binary response aligned with \code{x_list}. Must be a factor with
-levels \code{c("No", "Yes")}. Provide a list when \code{x_list} is a list.}
+\item{y_list}{A binary response aligned with \code{x_list} (see
+\code{\link[=ensure_binary_response]{ensure_binary_response()}}), or a list of responses when \code{x_list} is a
+list. For \code{SummarizedExperiment} inputs it may instead name a column of
+\code{colData()}.}
 
 \item{contrast}{Optional contrast string (or list of strings) passed to
 \code{\link[limma:makeContrasts]{limma::makeContrasts()}}. Defaults to \code{"Yes-No"} to align with

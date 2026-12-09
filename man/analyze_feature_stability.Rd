@@ -2,12 +2,15 @@
 % Please edit documentation in R/pareto_feature_stability.R
 \name{analyze_feature_stability}
 \alias{analyze_feature_stability}
+\alias{print.FeatureStabilityResult}
 \title{Analyze Feature Selection Stability Across Pareto Solutions}
 \usage{
 analyze_feature_stability(
   result,
   feature_type = c("features", "base_features")
 )
+
+\method{print}{FeatureStabilityResult}(x, n = 6L, ...)
 }
 \arguments{
 \item{result}{An \code{OptimizationResult} or \code{\link{BiomarkerPanelResult}}.}
@@ -16,9 +19,17 @@ analyze_feature_stability(
 When \code{"base_features"}, counts original gene names rather than transformed
 feature names (e.g. pairwise ratios). Only supported for
 \code{OptimizationResult} input.}
+
+\item{x}{A \code{FeatureStabilityResult}.}
+
+\item{n}{Number of features to print.}
+
+\item{...}{Ignored.}
 }
 \value{
-A list with class \code{"FeatureStabilityResult"} containing:
+A list with S3 class \code{"FeatureStabilityResult"}, which has a
+\code{print()} method and is the input of \code{\link[=plot_feature_stability]{plot_feature_stability()}}. It
+contains:
 \describe{
 \item{frequencies}{Data frame with columns \code{feature}, \code{count}, \code{proportion}
 ordered by descending count.}

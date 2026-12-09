@@ -284,12 +284,13 @@ NULL
 #'   objective is best is taken. A message names the solution chosen.
 #' @param features Character vector of features to use. If provided, overrides
 #'   the features from `solution_id`. Must be a subset of the feature pool.
-#' @param x Optional training feature matrix. If `NULL`, uses the stored
-#'   aggregated training data from the optimization result.
-#' @param y Optional training response vector. If `NULL`, uses the stored
-#'   response from the optimization result.
-#' @param cohort Optional cohort factor. If `NULL`, uses the stored cohort
-#'   from the optimization result.
+#' @param x Optional training data: a matrix with samples in rows, or a
+#'   `SummarizedExperiment`. If `NULL`, the training data stored in the
+#'   optimization result are used.
+#' @param y Optional training response, or for a `SummarizedExperiment` the
+#'   name of a `colData(x)` column. If `NULL`, the stored response is used.
+#' @param cohort Optional cohort factor, or the name of a `colData(x)`
+#'   column. If `NULL`, the stored cohort labels are used.
 #' @param regularized Logical; `TRUE` fits an elastic net with glmnet,
 #'   `FALSE` an unpenalised logistic regression. The default `NULL` uses the
 #'   model type the candidates were scored with in [optimize_panel()], so
@@ -519,15 +520,18 @@ fit_panel <- function(optimization_result,
          call. = FALSE)
   }
   if (!is.null(x)) {
-    if (nrow(as.matrix(x)) != length(y)) {
-      stop("`x` has ", nrow(as.matrix(x)), " rows but `y` has ", length(y),
+    y <- .resolve_coldata(x, y)
+    cohort <- .resolve_coldata(x, cohort, arg = "cohort")
+    x <- .ensure_feature_colnames(.extract_feature_matrix(x))
+    if (nrow(x) != length(y)) {
+      stop("`x` has ", nrow(x), " samples but `y` has ", length(y),
            " values.", call. = FALSE)
     }
     if (!is.null(cohort) && length(cohort) != length(y)) {
-      stop("`cohort` must have one value per row of `x`.", call. = FALSE)
+      stop("`cohort` must have one value per sample of `x`.", call. = FALSE)
     }
   }
-  x_raw <- if (is.null(x)) optimization_result@aggregated_x else as.matrix(x)
+  x_raw <- if (is.null(x)) optimization_result@aggregated_x else x
   truth <- if (is.null(y)) {
     optimization_result@aggregated_y
   } else {

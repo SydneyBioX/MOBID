@@ -61,6 +61,14 @@ NULL
 
   # Convert truth to logical vector for C++
   is_positive <- truth == positive
+  scores <- as.numeric(scores)
+  if (length(scores) != length(is_positive)) {
+    stop("`scores` must have one value per sample.", call. = FALSE)
+  }
+  if (anyNA(scores) || anyNA(is_positive)) {
+    stop("ROC curves need complete scores and labels; found missing values.",
+         call. = FALSE)
+  }
 
   # Call C++ implementation
   df <- .compute_roc_curve_cpp(as.numeric(scores), is_positive)

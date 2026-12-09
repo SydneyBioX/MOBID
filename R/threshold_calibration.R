@@ -182,11 +182,14 @@ NULL
 #' `cutoff_prob = np_threshold(panel)`.
 #'
 #' @param panel A `BiomarkerPanelResult` from [fit_panel()].
-#' @param x_heldout Held-out feature matrix (raw base features). Defaults to
-#'   the held-out partition stored by [optimize_panel()] when it was run with
+#' @param x_heldout Held-out data with the panel's base features: a matrix
+#'   with samples in rows, or a `SummarizedExperiment`. Defaults to the
+#'   held-out partition stored by [optimize_panel()] when it was run with
 #'   `train_ratio + val_ratio < 1`.
-#' @param y_heldout Held-out response vector aligned with `x_heldout`.
-#' @param cohort_heldout Optional cohort factor for held-out samples.
+#' @param y_heldout Held-out response aligned with `x_heldout`, or the name
+#'   of a `colData(x_heldout)` column.
+#' @param cohort_heldout Optional cohort factor for the held-out samples, or
+#'   the name of a `colData(x_heldout)` column.
 #' @param np_alpha Upper bound on the false positive rate. Defaults to the
 #'   value given to [optimize_panel()], or 0.15.
 #' @param np_delta Probability with which the bound may be violated.
@@ -255,7 +258,10 @@ calibrate_panel <- function(panel, x_heldout = NULL, y_heldout = NULL,
   if (is.null(feature_transform)) feature_transform <- "none"
 
   # Prepare held-out matrix: validate base features and apply the transform.
-  x_ho <- as.matrix(x_heldout)
+  y_heldout <- .resolve_coldata(x_heldout, y_heldout, arg = "y_heldout")
+  cohort_heldout <- .resolve_coldata(x_heldout, cohort_heldout,
+                                     arg = "cohort_heldout")
+  x_ho <- .extract_feature_matrix(x_heldout)
   x_selected <- .prepare_scoring_matrix(x_ho, base_features, feature_transform,
                                         context = "held-out data")$x_selected
 

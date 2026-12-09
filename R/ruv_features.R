@@ -19,8 +19,10 @@ NULL
 #'
 #' @param x_list A matrix-like object, `SummarizedExperiment`, or list of such
 #'   objects. Rows represent samples and columns represent features.
-#' @param y_list A binary response aligned with `x_list`. Must be a factor with
-#'   levels `c("No", "Yes")`. Provide a list when `x_list` is a list.
+#' @param y_list A binary response aligned with `x_list` (see
+#'   [ensure_binary_response()]), or a list of responses when `x_list` is a
+#'   list. For `SummarizedExperiment` inputs it may instead name a column of
+#'   `colData()`.
 #' @param n_features Maximum number of features to return (default `50`).
 #' @param k Number of unwanted variation factors to estimate. When `NULL`
 #'   (default), auto-selected via PCA on the negative control submatrix.
@@ -79,6 +81,8 @@ NULL
 #'   label-based counterpart that targets batch-associated genes directly.
 #'
 #' @export
+#' @inheritSection select_de_features Input scale
+#' @inheritSection select_de_features Selection bias
 #' @examples
 #' if (requireNamespace("ruv", quietly = TRUE)) {
 #'     sim <- simulate_expression_data(p = 300, n = 40, k = 3, seed = 1)

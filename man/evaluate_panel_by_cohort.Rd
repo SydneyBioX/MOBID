@@ -22,7 +22,8 @@ evaluate_panel_by_cohort(
 evaluation. Names of the list become cohort identifiers.}
 
 \item{y}{Validation binary response factor, or a list of factors when \code{x} is
-a list.}
+a list. For \code{SummarizedExperiment} inputs, \code{y} may instead name a column
+of \code{colData(x)}.}
 
 \item{metrics}{Character vector of registered metric names to compute (any
 name in \code{\link[=metric_registry]{metric_registry()}}, e.g. \code{"pauc"} or

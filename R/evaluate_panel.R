@@ -21,11 +21,13 @@ NULL
 #' @param x Validation feature matrix, `data.frame`, `SummarizedExperiment`, or a
 #'   list of such objects for multi-cohort evaluation.
 #' @param y Validation binary response factor (or list of factors when `x` is a
-#'   list).
+#'   list). For `SummarizedExperiment` inputs, `y` may instead name a column
+#'   of `colData(x)`.
 #' @param objectives Optional override for objectives. Defaults to sensitivity,
 #'   specificity, and auc.
 #' @param cohort Optional factor identifying cohort membership for each sample
-#'   when `x` represents a single cohort. Ignored when `x` is provided as a list.
+#'   when `x` represents a single cohort, or the name of a `colData(x)` column
+#'   for a `SummarizedExperiment`. Ignored when `x` is provided as a list.
 #' @param assay For `SummarizedExperiment` inputs, assay name or index to use.
 #' @param scoring_fn Optional custom scoring function. If `NULL`, uses the
 #'   default row-mean aggregation. Must have signature
@@ -108,6 +110,8 @@ evaluate_panel <- function(panel, x, y,
   }
 
   # Prepare validation data - get RAW features (no transform yet)
+  y <- .resolve_coldata(x, y)
+  cohort <- .resolve_coldata(x, cohort, arg = "cohort")
   if (.is_cohort_list(x)) {
     if (!is.null(cohort)) {
       warning("`cohort` argument is ignored when `x` is supplied as a list of cohorts.",

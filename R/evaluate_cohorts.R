@@ -18,7 +18,8 @@ NULL
 #' @param x Validation feature matrix, or a list of matrices for multi-cohort
 #'   evaluation. Names of the list become cohort identifiers.
 #' @param y Validation binary response factor, or a list of factors when `x` is
-#'   a list.
+#'   a list. For `SummarizedExperiment` inputs, `y` may instead name a column
+#'   of `colData(x)`.
 #' @param metrics Character vector of registered metric names to compute (any
 #'   name in [metric_registry()], e.g. `"pauc"` or
 #'   `"specificity_at_sensitivity"`). Defaults to
@@ -91,8 +92,9 @@ evaluate_panel_by_cohort <- function(panel,
 
   metric_objs <- build_objectives(metrics)
 
-  # Normalize single-cohort input to list format
+  y <- .resolve_coldata(x, y)
 
+  # Normalize single-cohort input to list format
   if (!.is_cohort_list(x)) {
     x <- list(x)
     y <- list(y)

@@ -1,4 +1,6 @@
 #include <Rcpp.h>
+#include <climits>
+#include <string>
 using namespace Rcpp;
 
 //' @title Compute pairwise difference between matrix columns (C++)

@@ -39,6 +39,55 @@ NULL
   is.list(x) && !is.data.frame(x) && !inherits(x, "SummarizedExperiment")
 }
 
+#' Look Up a Sample Annotation in colData
+#'
+#' When `x` is a `SummarizedExperiment` and `value` is a single string naming
+#' a column of `colData(x)`, that column is returned. Anything else is
+#' returned unchanged, so callers can pass vectors as before. With a list of
+#' experiments a single column name is looked up in each of them.
+#'
+#' @param x Feature input: matrix-like, `SummarizedExperiment`, or a list.
+#' @param value A vector with one entry per sample, a column name, or a list
+#'   of these.
+#' @param arg Argument name used in error messages.
+#' @return `value`, with column names replaced by the columns they name.
+#' @noRd
+.resolve_coldata <- function(x, value, arg = "y") {
+  if (is.null(value)) {
+    return(NULL)
+  }
+  if (.is_cohort_list(x)) {
+    is_name <- is.character(value) && length(value) == 1L && !is.list(value)
+    all_se <- all(vapply(x, inherits, logical(1), "SummarizedExperiment"))
+    if (is_name && all_se) {
+      value <- rep(list(value), length(x))
+    }
+    if (is.list(value) && length(value) == length(x)) {
+      resolved <- lapply(seq_along(x), function(i) {
+        .resolve_coldata(x[[i]], value[[i]], arg = arg)
+      })
+      names(resolved) <- names(value) %||% names(x)
+      return(resolved)
+    }
+    return(value)
+  }
+  if (!inherits(x, "SummarizedExperiment") || !is.character(value) ||
+      length(value) != 1L) {
+    return(value)
+  }
+  columns <- colnames(SummarizedExperiment::colData(x))
+  if (value %in% columns) {
+    return(SummarizedExperiment::colData(x)[[value]])
+  }
+  if (ncol(x) == 1L) {
+    return(value)
+  }
+  stop("`", arg, "` = \"", value, "\" is not a column of colData(x). ",
+       "Available columns: ",
+       if (length(columns)) paste(columns, collapse = ", ") else "none",
+       ".", call. = FALSE)
+}
+
 #' Ensure a Feature Matrix Has Column Names
 #'
 #' Assigns generated `feature_0001`, `feature_0002`, ... column names when a
@@ -74,6 +123,8 @@ NULL
                                    transform = "none",
                                    feature_subset = NULL,
                                    feature_alignment = "intersection") {
+
+  y <- .resolve_coldata(x, y)
 
   # Handle list input (matrices, data.frames, or SummarizedExperiments)
   if (.is_cohort_list(x)) {
@@ -352,6 +403,7 @@ NULL
   align <- match.arg(align)
   feature_order <- match.arg(feature_order)
 
+  y_list <- .resolve_coldata(x_list, y_list, arg = "y_list")
   x_list <- .as_cohort_list(x_list)
   y_list <- .as_cohort_list(y_list)
 

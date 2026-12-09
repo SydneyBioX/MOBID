@@ -21,7 +21,9 @@ NULL
 #'   When `"base_features"`, counts original gene names rather than transformed
 #'   feature names (e.g. pairwise ratios). Only supported for
 #'   `OptimizationResult` input.
-#' @return A list with class `"FeatureStabilityResult"` containing:
+#' @return A list with S3 class `"FeatureStabilityResult"`, which has a
+#'   `print()` method and is the input of [plot_feature_stability()]. It
+#'   contains:
 #'   \describe{
 #'     \item{frequencies}{Data frame with columns `feature`, `count`, `proportion`
 #'       ordered by descending count.}
@@ -132,6 +134,25 @@ analyze_feature_stability <- function(result,
     ),
     class = "FeatureStabilityResult"
   )
+}
+
+#' @rdname analyze_feature_stability
+#' @param x A `FeatureStabilityResult`.
+#' @param n Number of features to print.
+#' @param ... Ignored.
+#' @export
+print.FeatureStabilityResult <- function(x, n = 6L, ...) {
+  cat("FeatureStabilityResult\n")
+  cat("  Solutions compared:    ", x$n_solutions, "\n", sep = "")
+  cat("  Distinct features:     ", nrow(x$frequencies), "\n", sep = "")
+  cat("  Mean pairwise Jaccard: ",
+      if (is.na(x$mean_jaccard)) "NA" else format(round(x$mean_jaccard, 3)),
+      "\n", sep = "")
+  if (nrow(x$frequencies)) {
+    cat("  Most frequent features:\n")
+    print(utils::head(x$frequencies, n), row.names = FALSE)
+  }
+  invisible(x)
 }
 
 #' Extract per-solution feature lists from an OptimizationResult

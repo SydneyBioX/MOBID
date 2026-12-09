@@ -26,6 +26,28 @@ generalizability.
 \item{\code{partition_info}}{List containing partition sizes and ratios.}
 }}
 
+\section{Creating objects}{
+
+Objects of this class are returned by \code{\link[=calibrate_panel]{calibrate_panel()}} and
+\code{\link[=fit_np_panel]{fit_np_panel()}}.
+}
+
+\section{Accessors}{
+
+All accessors of \linkS4class{BiomarkerPanelResult}, and
+\itemize{
+\item \code{\link[=np_threshold]{np_threshold()}}: the calibrated classification threshold.
+\item \code{\link[=per_cohort_metrics]{per_cohort_metrics()}}: sensitivity and specificity in each cohort.
+\item \code{\link[=weighted_variance]{weighted_variance()}}: their variance across cohorts.
+}
+}
+
+\section{Validity}{
+
+At most one threshold is stored, and \code{np_alpha} and \code{np_delta} lie
+strictly between 0 and 1 when set.
+}
+
 \examples{
 sim <- simulate_expression_data(p = 30, n = 120, k = 2, seed = 1)
 opt <- optimize_panel(

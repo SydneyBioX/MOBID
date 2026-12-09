@@ -8,6 +8,7 @@ src/*.o
 src/*.so
 src/*.dll
 *.Rcheck/
+*.BiocCheck/
 
 # analysis
 analysis/
@@ -33,3 +34,6 @@ check_output.txt
 .agents/
 DEVELOPER.md
 data-raw/
+.claude/
+CLAUDE.md
+AGENTS.md

@@ -24,13 +24,15 @@ evaluate_panel(
 list of such objects for multi-cohort evaluation.}
 
 \item{y}{Validation binary response factor (or list of factors when \code{x} is a
-list).}
+list). For \code{SummarizedExperiment} inputs, \code{y} may instead name a column
+of \code{colData(x)}.}
 
 \item{objectives}{Optional override for objectives. Defaults to sensitivity,
 specificity, and auc.}
 
 \item{cohort}{Optional factor identifying cohort membership for each sample
-when \code{x} represents a single cohort. Ignored when \code{x} is provided as a list.}
+when \code{x} represents a single cohort, or the name of a \code{colData(x)} column
+for a \code{SummarizedExperiment}. Ignored when \code{x} is provided as a list.}
 
 \item{assay}{For \code{SummarizedExperiment} inputs, assay name or index to use.}
 

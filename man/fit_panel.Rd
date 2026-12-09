@@ -28,14 +28,15 @@ objective is best is taken. A message names the solution chosen.}
 \item{features}{Character vector of features to use. If provided, overrides
 the features from \code{solution_id}. Must be a subset of the feature pool.}
 
-\item{x}{Optional training feature matrix. If \code{NULL}, uses the stored
-aggregated training data from the optimization result.}
+\item{x}{Optional training data: a matrix with samples in rows, or a
+\code{SummarizedExperiment}. If \code{NULL}, the training data stored in the
+optimization result are used.}
 
-\item{y}{Optional training response vector. If \code{NULL}, uses the stored
-response from the optimization result.}
+\item{y}{Optional training response, or for a \code{SummarizedExperiment} the
+name of a \code{colData(x)} column. If \code{NULL}, the stored response is used.}
 
-\item{cohort}{Optional cohort factor. If \code{NULL}, uses the stored cohort
-from the optimization result.}
+\item{cohort}{Optional cohort factor, or the name of a \code{colData(x)}
+column. If \code{NULL}, the stored cohort labels are used.}
 
 \item{regularized}{Logical; \code{TRUE} fits an elastic net with glmnet,
 \code{FALSE} an unpenalised logistic regression. The default \code{NULL} uses the

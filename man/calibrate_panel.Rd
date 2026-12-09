@@ -16,13 +16,16 @@ calibrate_panel(
 \arguments{
 \item{panel}{A \code{BiomarkerPanelResult} from \code{\link[=fit_panel]{fit_panel()}}.}
 
-\item{x_heldout}{Held-out feature matrix (raw base features). Defaults to
-the held-out partition stored by \code{\link[=optimize_panel]{optimize_panel()}} when it was run with
+\item{x_heldout}{Held-out data with the panel's base features: a matrix
+with samples in rows, or a \code{SummarizedExperiment}. Defaults to the
+held-out partition stored by \code{\link[=optimize_panel]{optimize_panel()}} when it was run with
 \code{train_ratio + val_ratio < 1}.}
 
-\item{y_heldout}{Held-out response vector aligned with \code{x_heldout}.}
+\item{y_heldout}{Held-out response aligned with \code{x_heldout}, or the name
+of a \code{colData(x_heldout)} column.}
 
-\item{cohort_heldout}{Optional cohort factor for held-out samples.}
+\item{cohort_heldout}{Optional cohort factor for the held-out samples, or
+the name of a \code{colData(x_heldout)} column.}
 
 \item{np_alpha}{Upper bound on the false positive rate. Defaults to the
 value given to \code{\link[=optimize_panel]{optimize_panel()}}, or 0.15.}

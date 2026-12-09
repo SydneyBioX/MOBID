@@ -17,8 +17,10 @@ NULL
 #' @param x_list A matrix-like object, `SummarizedExperiment`, or list of such
 #'   objects. Rows represent samples and columns represent features. When a list
 #'   is supplied each element is treated as an independent cohort.
-#' @param y_list A binary response aligned with `x_list`. Must be a factor with
-#'   levels `c("No", "Yes")`. Provide a list when `x_list` is a list.
+#' @param y_list A binary response aligned with `x_list` (see
+#'   [ensure_binary_response()]), or a list of responses when `x_list` is a
+#'   list. For `SummarizedExperiment` inputs it may instead name a column of
+#'   `colData()`.
 #' @param contrast Optional contrast string (or list of strings) passed to
 #'   [limma::makeContrasts()]. Defaults to `"Yes-No"` to align with
 #'   [ensure_binary_response()].

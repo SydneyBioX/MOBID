@@ -93,6 +93,13 @@ Unlike \code{\link[=select_ruv_features]{select_ruv_features()}}, which estimate
 subspace from negative control genes, this function requires explicit
 cohort/batch labels and targets the batch axis directly.
 }
+\section{Input scale}{
+
+Features are assumed to be on a log scale with roughly constant variance
+(for example log2 CPM, RMA values or log intensities). Raw counts should
+be transformed first.
+}
+
 \examples{
 sim <- simulate_expression_data(p = 200, n = 30, k = 3, seed = 1)
 x <- do.call(rbind, sim$x_list)

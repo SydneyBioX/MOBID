@@ -38,6 +38,34 @@ features. The feature transform is applied on-the-fly during \code{\link[=fit_pa
 objective (in user-facing direction). See \code{\link[=nsga_history]{nsga_history()}}.}
 }}
 
+\section{Creating objects}{
+
+Objects of this class are returned by \code{\link[=optimize_panel]{optimize_panel()}}. They are not
+meant to be built by hand, and their slots should be read through the
+accessors below rather than with \code{@}.
+}
+
+\section{Accessors}{
+
+\itemize{
+\item \code{\link[=solutions]{solutions()}}, \code{\link[=n_solutions]{n_solutions()}} and \code{\link[=summarize_solutions]{summarize_solutions()}}: the Pareto
+front.
+\item \code{\link[=get_solution_features]{get_solution_features()}} and \code{\link[=get_solution_base_features]{get_solution_base_features()}}: the
+features of one solution.
+\item \code{\link[=training_data]{training_data()}}, \code{\link[=heldout_data]{heldout_data()}}, \code{\link[=feature_pool]{feature_pool()}} and
+\code{\link[=control_parameters]{control_parameters()}}: the data and settings of the search.
+\item \code{\link[=nsga_history]{nsga_history()}}, \code{\link[=hypervolume]{hypervolume()}} and \code{\link[=hypervolume_history]{hypervolume_history()}}: search
+diagnostics.
+}
+}
+
+\section{Validity}{
+
+The feature pool has no missing values, a non-empty front has unique
+\code{solution_id} values and a \code{features} column, and the stored training
+matrix and response describe the same number of samples.
+}
+
 \examples{
 sim <- simulate_expression_data(p = 30, n = 40, k = 2, seed = 1)
 opt <- optimize_panel(
@@ -50,4 +78,7 @@ opt <- optimize_panel(
 opt
 n_solutions(opt)
 summarize_solutions(opt)
+}
+\seealso{
+\code{\link[=fit_panel]{fit_panel()}} to fit one of the solutions.
 }

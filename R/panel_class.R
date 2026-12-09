@@ -21,6 +21,24 @@
 #'   `record_history = FALSE` (default); otherwise a data frame with columns
 #'   `generation`, `individual`, `rank`, `is_pareto`, and one column per
 #'   objective (in user-facing direction). See [nsga_history()].
+#' @section Creating objects:
+#' Objects of this class are returned by [optimize_panel()]. They are not
+#' meant to be built by hand, and their slots should be read through the
+#' accessors below rather than with `@`.
+#' @section Accessors:
+#' * [solutions()], [n_solutions()] and [summarize_solutions()]: the Pareto
+#'   front.
+#' * [get_solution_features()] and [get_solution_base_features()]: the
+#'   features of one solution.
+#' * [training_data()], [heldout_data()], [feature_pool()] and
+#'   [control_parameters()]: the data and settings of the search.
+#' * [nsga_history()], [hypervolume()] and [hypervolume_history()]: search
+#'   diagnostics.
+#' @section Validity:
+#' The feature pool has no missing values, a non-empty front has unique
+#' `solution_id` values and a `features` column, and the stored training
+#' matrix and response describe the same number of samples.
+#' @seealso [fit_panel()] to fit one of the solutions.
 #' @export
 #' @examples
 #' sim <- simulate_expression_data(p = 30, n = 40, k = 2, seed = 1)
@@ -48,6 +66,32 @@ setClass(
   ),
   prototype = list(history = list())
 )
+
+setValidity("OptimizationResult", function(object) {
+  problems <- character()
+  if (anyNA(object@feature_pool)) {
+    problems <- c(problems, "`feature_pool` must not contain missing values")
+  }
+  front <- object@solutions
+  if (nrow(front)) {
+    absent <- setdiff(c("solution_id", "features"), names(front))
+    if (length(absent)) {
+      problems <- c(problems, paste0("`solutions` lacks the column(s) ",
+                                     paste(absent, collapse = ", ")))
+    } else if (anyDuplicated(front$solution_id)) {
+      problems <- c(problems, "`solution_id` values must be unique")
+    }
+  }
+  x <- object@aggregated_x
+  y <- object@aggregated_y
+  if (!is.null(x) && !is.null(y) && NROW(x) != length(y)) {
+    problems <- c(problems, paste0(
+      "the training matrix has ", NROW(x), " samples but the response has ",
+      length(y)
+    ))
+  }
+  if (length(problems)) problems else TRUE
+})
 
 #' Solutions Accessor
 #'
@@ -251,6 +295,17 @@ setMethod(
 #' @slot training_data Signature of the training dataset (e.g., sample and assay info).
 #' @slot model Fitted model object (e.g., glm or cv.glmnet) trained on the
 #'   transformed features.
+#' @section Creating objects:
+#' Objects of this class are returned by [fit_panel()].
+#' @section Accessors:
+#' * [panel_base_features()]: the features to measure.
+#' * [panel_features()]: the model terms built from them.
+#' * [panel_metrics()]: objective values estimated during the search.
+#' * [panel_model()]: the fitted model.
+#' @section Validity:
+#' Feature names are not missing and `metrics` is a named vector.
+#' @seealso [evaluate_panel()], [evaluate_panel_by_cohort()] and
+#'   [calibrate_panel()].
 #' @export
 #' @examples
 #' sim <- simulate_expression_data(p = 30, n = 40, k = 2, seed = 1)
@@ -277,6 +332,17 @@ setClass(
     model = "ANY"
   )
 )
+
+setValidity("BiomarkerPanelResult", function(object) {
+  problems <- character()
+  if (anyNA(object@features) || anyNA(object@base_features)) {
+    problems <- c(problems, "feature names must not be missing")
+  }
+  if (length(object@metrics) && is.null(names(object@metrics))) {
+    problems <- c(problems, "`metrics` must be a named numeric vector")
+  }
+  if (length(problems)) problems else TRUE
+})
 
 #' Panel Base Features Accessor
 #'
@@ -421,6 +487,17 @@ setMethod(
 #' @slot weighted_variance List containing sensitivity and specificity variance
 #'   (sample-size weighted across cohorts).
 #' @slot partition_info List containing partition sizes and ratios.
+#' @section Creating objects:
+#' Objects of this class are returned by [calibrate_panel()] and
+#' [fit_np_panel()].
+#' @section Accessors:
+#' All accessors of [BiomarkerPanelResult-class], and
+#' * [np_threshold()]: the calibrated classification threshold.
+#' * [per_cohort_metrics()]: sensitivity and specificity in each cohort.
+#' * [weighted_variance()]: their variance across cohorts.
+#' @section Validity:
+#' At most one threshold is stored, and `np_alpha` and `np_delta` lie
+#' strictly between 0 and 1 when set.
 #' @export
 #' @examples
 #' sim <- simulate_expression_data(p = 30, n = 120, k = 2, seed = 1)
@@ -449,6 +526,22 @@ setClass(
     partition_info = "list"
   )
 )
+
+setValidity("TransferablePanelResult", function(object) {
+  problems <- character()
+  if (length(object@np_threshold) > 1L) {
+    problems <- c(problems, "`np_threshold` must be a single number")
+  }
+  for (slot_name in c("np_alpha", "np_delta")) {
+    value <- methods::slot(object, slot_name)
+    if (length(value) > 1L ||
+        (length(value) == 1L && !is.na(value) && (value <= 0 || value >= 1))) {
+      problems <- c(problems, paste0("`", slot_name,
+                                     "` must be a single number in (0, 1)"))
+    }
+  }
+  if (length(problems)) problems else TRUE
+})
 
 #' NP Threshold Accessor
 #'

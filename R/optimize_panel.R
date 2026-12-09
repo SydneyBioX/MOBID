@@ -38,10 +38,15 @@
 #' selection and simulated binary crossover, and a mutation operator that
 #' swaps, adds or drops one feature of the decoded panel.
 #'
-#' @param x Matrix-like object, `SummarizedExperiment`, or list of matrices /
-#'   experiments representing one or more cohorts.
-#' @param y Binary response (`factor`, `character`, or `logical`) aligned with
-#'   `x`. When `x` is a list, `y` must be a list of the same length.
+#' @param x Training data for one cohort, or a list with one element per
+#'   cohort. Each cohort is a numeric matrix or data frame with samples in
+#'   rows and features in columns, or a `SummarizedExperiment` (features in
+#'   rows, samples in columns, as usual for that class; see `assay`).
+#' @param y Binary response (`factor`, `character`, `logical` or 0/1)
+#'   aligned with the samples of `x`; see [ensure_binary_response()] for how
+#'   labels are mapped. When `x` is a list, `y` is a list of the same length.
+#'   For `SummarizedExperiment` inputs `y` may instead be the name of a
+#'   column of `colData(x)`, which is then looked up in every cohort.
 #' @param objectives Named list of objective descriptors as returned by
 #'   [define_objectives()].
 #' @param max_features Maximum number of biomarkers permitted in a panel. The
