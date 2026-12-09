@@ -59,7 +59,7 @@ plot_pareto_evolution <- function(optimization_result,
   for (pkg in c("ggplot2", "patchwork", "magick")) {
     if (!requireNamespace(pkg, quietly = TRUE)) {
       stop("Package '", pkg, "' is required for plot_pareto_evolution(). ",
-           "Install with install.packages('", pkg, "').", call. = FALSE)
+           "Install it with BiocManager::install('", pkg, "').", call. = FALSE)
     }
   }
   if (!inherits(optimization_result, "OptimizationResult")) {

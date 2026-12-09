@@ -411,8 +411,7 @@ fit_panel <- function(optimization_result,
   )
 
   # Create BiomarkerPanelResult with both base and transformed features
-  panel <- new(
-    "BiomarkerPanelResult",
+  panel <- BiomarkerPanelResult(
     base_features = selected_base_features,
     features = selected_features,
     metrics = metrics,

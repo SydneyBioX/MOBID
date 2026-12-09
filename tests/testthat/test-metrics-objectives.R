@@ -66,3 +66,18 @@ test_that("build_objectives handles cohort metrics properly", {
   expect_equal(objs$cohort_auc_var$direction, "minimize")
   expect_equal(objs$max_cohort_brier$direction, "minimize")
 })
+
+test_that("directions can override a subset of the metrics", {
+  objectives <- define_objectives(c("auc", "num_features"),
+                                  directions = c(auc = "minimize"))
+  expect_identical(objectives$auc$direction, "minimize")
+  expect_identical(objectives$num_features$direction, "minimize")
+  built <- build_objectives(c("auc", "num_features"),
+                            directions = c(num_features = "maximize"))
+  expect_identical(built$auc$direction, "maximize")
+  expect_identical(built$num_features$direction, "maximize")
+
+  expect_error(build_objectives("auc", directions = c(acu = "minimize")),
+               "acu")
+  expect_error(build_objectives("auc", directions = "minimize"), "named")
+})

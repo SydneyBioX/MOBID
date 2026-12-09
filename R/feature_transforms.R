@@ -224,54 +224,6 @@ transform_pairwise_log_ratios <- function(x) {
   pairwise_col_diff(log(x))
 }
 
-#' Reference normalization transform
-#'
-#' Normalizes all features relative to a specified reference feature (e.g., a
-#' housekeeping gene). The reference feature must be specified via the
-#' `"reference_feature"` attribute on the input matrix.
-#'
-#' @param x A numeric matrix with column names. Must have a `"reference_feature"`
-#'   attribute specifying which column to use as the reference.
-#' @return Matrix with (p - 1) columns, one for each non-reference feature.
-#'   Column names follow the pattern "Feature--Reference".
-#'
-#' @noRd
-transform_reference_norm <- function(x) {
-  ref_feature <- attr(x, "reference_feature")
-  if (is.null(ref_feature)) {
-    stop(
-      "Transform 'reference_norm' requires 'reference_feature' attribute. ",
-      "Set via: attr(x, 'reference_feature') <- 'FeatureName'",
-      call. = FALSE
-    )
-  }
-
-  if (!ref_feature %in% colnames(x)) {
-    stop(
-      "Reference feature '", ref_feature, "' not found in data. ",
-      "Available: ", paste(colnames(x), collapse = ", "),
-      call. = FALSE
-    )
-  }
-
-  col_names <- colnames(x)
-  other_cols <- setdiff(col_names, ref_feature)
-
-  if (length(other_cols) == 0L) {
-    warning(
-      "Transform 'reference_norm' requires at least one non-reference feature; ",
-      "returning original matrix.",
-      call. = FALSE
-    )
-    return(x)
-  }
-
-  ref_col <- x[, ref_feature]
-  other_matrix <- x[, other_cols, drop = FALSE]
-
-  .reference_diff_cpp(other_matrix, ref_col, ref_feature, other_cols)
-}
-
 # -----------------------------------------------------------------------------
 # Default Registrations
 # -----------------------------------------------------------------------------
@@ -292,10 +244,4 @@ transform_reference_norm <- function(x) {
   "pairwise_log_ratios",
   transform_pairwise_log_ratios,
   "Pairwise log-ratios log(A / B) for all feature pairs"
-)
-
-.register_default_transform(
-  "reference_norm",
-  transform_reference_norm,
-  "Reference normalization (A - ref) for each feature relative to reference"
 )

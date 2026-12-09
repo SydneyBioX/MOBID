@@ -264,8 +264,7 @@ fit_np_panel <- function(optimization_result,
   )
 
   # Create TransferablePanelResult
-  new(
-    "TransferablePanelResult",
+  panel <- BiomarkerPanelResult(
     base_features = selected_base_features,
     features = selected_features,
     metrics = metrics,
@@ -281,7 +280,10 @@ fit_np_panel <- function(optimization_result,
       )
     ),
     training_data = training_data,
-    model = np_model,
+    model = np_model
+  )
+  TransferablePanelResult(
+    panel,
     np_threshold = threshold,
     np_alpha = alpha,
     np_delta = delta,

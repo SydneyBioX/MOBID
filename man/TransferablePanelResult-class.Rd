@@ -3,7 +3,32 @@
 \docType{class}
 \name{TransferablePanelResult-class}
 \alias{TransferablePanelResult-class}
+\alias{TransferablePanelResult}
 \title{Transferable Biomarker Panel Result Class}
+\usage{
+TransferablePanelResult(
+  panel = BiomarkerPanelResult(),
+  np_threshold = numeric(),
+  np_alpha = numeric(),
+  np_delta = numeric(),
+  per_cohort_metrics = data.frame(),
+  weighted_variance = list(),
+  partition_info = list()
+)
+}
+\arguments{
+\item{panel}{A \linkS4class{BiomarkerPanelResult} object to extend.}
+
+\item{np_threshold, np_alpha, np_delta}{Values for the slots of the same
+name.}
+
+\item{per_cohort_metrics, weighted_variance, partition_info}{Values for the
+slots of the same name.}
+}
+\value{
+\code{TransferablePanelResult()} returns a \code{TransferablePanelResult}
+object.
+}
 \description{
 Extends \code{BiomarkerPanelResult} with additional slots for train/validation/held-out
 split strategy and Neyman-Pearson threshold selection for cross-cohort
@@ -29,7 +54,9 @@ generalizability.
 \section{Creating objects}{
 
 Objects of this class are returned by \code{\link[=calibrate_panel]{calibrate_panel()}} and
-\code{\link[=fit_np_panel]{fit_np_panel()}}.
+\code{\link[=fit_np_panel]{fit_np_panel()}}. \code{TransferablePanelResult()} is the constructor those
+functions use: it extends a fitted panel with the calibration results and
+checks the validity of the result.
 }
 
 \section{Accessors}{
@@ -63,4 +90,8 @@ panel <- fit_panel(opt, solution_id = 1)
 calibrated <- calibrate_panel(panel)
 calibrated
 np_threshold(calibrated)
+
+# The constructor extends a fitted panel with a threshold
+fixed <- TransferablePanelResult(panel, np_threshold = 0.4)
+np_threshold(fixed)
 }

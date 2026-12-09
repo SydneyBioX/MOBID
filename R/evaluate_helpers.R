@@ -77,3 +77,27 @@ NULL
   df[order(df$fpr, df$tpr), , drop = FALSE]
 }
 
+#' Default Classification Cut-off of a Panel
+#'
+#' A panel calibrated by [calibrate_panel()] carries the threshold that was
+#' chosen for it, and evaluating it at any other value by default would
+#' discard the calibration. Other panels are evaluated at 0.5.
+#'
+#' @param panel A `BiomarkerPanelResult`.
+#' @param cutoff_prob The user's value, or `NULL`.
+#' @return A single number.
+#' @noRd
+.default_cutoff <- function(panel, cutoff_prob) {
+  if (!is.null(cutoff_prob)) {
+    return(cutoff_prob)
+  }
+  if (methods::is(panel, "TransferablePanelResult")) {
+    threshold <- panel@np_threshold
+    usable <- length(threshold) == 1L && is.finite(threshold) &&
+      threshold > 0 && threshold < 1
+    if (usable) {
+      return(threshold)
+    }
+  }
+  0.5
+}

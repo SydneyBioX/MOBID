@@ -22,9 +22,11 @@
 #'   `generation`, `individual`, `rank`, `is_pareto`, and one column per
 #'   objective (in user-facing direction). See [nsga_history()].
 #' @section Creating objects:
-#' Objects of this class are returned by [optimize_panel()]. They are not
-#' meant to be built by hand, and their slots should be read through the
-#' accessors below rather than with `@`.
+#' Objects of this class are returned by [optimize_panel()], which is how
+#' they are normally obtained. `OptimizationResult()` is the constructor that
+#' function uses: it takes one argument per slot and checks the validity of
+#' the result. Slots should be read through the accessors below rather than
+#' with `@`.
 #' @section Accessors:
 #' * [solutions()], [n_solutions()] and [summarize_solutions()]: the Pareto
 #'   front.
@@ -52,6 +54,14 @@
 #' opt
 #' n_solutions(opt)
 #' summarize_solutions(opt)
+#'
+#' # The constructor assembles a result from its parts and validates it
+#' rebuilt <- OptimizationResult(
+#'     solutions = solutions(opt),
+#'     feature_pool = feature_pool(opt),
+#'     control = control_parameters(opt)
+#' )
+#' n_solutions(rebuilt)
 setClass(
   "OptimizationResult",
   slots = c(
@@ -66,6 +76,34 @@ setClass(
   ),
   prototype = list(history = list())
 )
+
+#' @rdname OptimizationResult-class
+#' @param solutions,feature_pool,control,training_signature Values for the
+#'   slots of the same name.
+#' @param aggregated_x,aggregated_y,aggregated_cohort,history Values for the
+#'   slots of the same name.
+#' @return `OptimizationResult()` returns an `OptimizationResult` object.
+#' @export
+OptimizationResult <- function(solutions = data.frame(),
+                               feature_pool = character(),
+                               control = list(),
+                               training_signature = list(),
+                               aggregated_x = NULL,
+                               aggregated_y = NULL,
+                               aggregated_cohort = NULL,
+                               history = list()) {
+  new(
+    "OptimizationResult",
+    solutions = solutions,
+    feature_pool = feature_pool,
+    control = control,
+    training_signature = training_signature,
+    aggregated_x = aggregated_x,
+    aggregated_y = aggregated_y,
+    aggregated_cohort = aggregated_cohort,
+    history = history
+  )
+}
 
 setValidity("OptimizationResult", function(object) {
   problems <- character()
@@ -297,6 +335,8 @@ setMethod(
 #'   transformed features.
 #' @section Creating objects:
 #' Objects of this class are returned by [fit_panel()].
+#' `BiomarkerPanelResult()` is the constructor that function uses: it takes
+#' one argument per slot and checks the validity of the result.
 #' @section Accessors:
 #' * [panel_base_features()]: the features to measure.
 #' * [panel_features()]: the model terms built from them.
@@ -320,6 +360,14 @@ setMethod(
 #' panel
 #' panel_base_features(panel)
 #' panel_metrics(panel)
+#'
+#' # The constructor assembles a panel from its parts and validates it
+#' BiomarkerPanelResult(
+#'     base_features = panel_base_features(panel),
+#'     features = panel_features(panel),
+#'     metrics = panel_metrics(panel),
+#'     model = panel_model(panel)
+#' )
 setClass(
   "BiomarkerPanelResult",
   slots = c(
@@ -332,6 +380,30 @@ setClass(
     model = "ANY"
   )
 )
+
+#' @rdname BiomarkerPanelResult-class
+#' @param base_features,features,metrics,objectives,control,training_data,model
+#'   Values for the slots of the same name.
+#' @return `BiomarkerPanelResult()` returns a `BiomarkerPanelResult` object.
+#' @export
+BiomarkerPanelResult <- function(base_features = character(),
+                                 features = character(),
+                                 metrics = numeric(),
+                                 objectives = data.frame(),
+                                 control = list(),
+                                 training_data = list(),
+                                 model = NULL) {
+  new(
+    "BiomarkerPanelResult",
+    base_features = base_features,
+    features = features,
+    metrics = metrics,
+    objectives = objectives,
+    control = control,
+    training_data = training_data,
+    model = model
+  )
+}
 
 setValidity("BiomarkerPanelResult", function(object) {
   problems <- character()
@@ -489,7 +561,9 @@ setMethod(
 #' @slot partition_info List containing partition sizes and ratios.
 #' @section Creating objects:
 #' Objects of this class are returned by [calibrate_panel()] and
-#' [fit_np_panel()].
+#' [fit_np_panel()]. `TransferablePanelResult()` is the constructor those
+#' functions use: it extends a fitted panel with the calibration results and
+#' checks the validity of the result.
 #' @section Accessors:
 #' All accessors of [BiomarkerPanelResult-class], and
 #' * [np_threshold()]: the calibrated classification threshold.
@@ -514,6 +588,10 @@ setMethod(
 #' calibrated <- calibrate_panel(panel)
 #' calibrated
 #' np_threshold(calibrated)
+#'
+#' # The constructor extends a fitted panel with a threshold
+#' fixed <- TransferablePanelResult(panel, np_threshold = 0.4)
+#' np_threshold(fixed)
 setClass(
   "TransferablePanelResult",
   contains = "BiomarkerPanelResult",
@@ -526,6 +604,37 @@ setClass(
     partition_info = "list"
   )
 )
+
+#' @rdname TransferablePanelResult-class
+#' @param panel A [BiomarkerPanelResult-class] object to extend.
+#' @param np_threshold,np_alpha,np_delta Values for the slots of the same
+#'   name.
+#' @param per_cohort_metrics,weighted_variance,partition_info Values for the
+#'   slots of the same name.
+#' @return `TransferablePanelResult()` returns a `TransferablePanelResult`
+#'   object.
+#' @export
+TransferablePanelResult <- function(panel = BiomarkerPanelResult(),
+                                    np_threshold = numeric(),
+                                    np_alpha = numeric(),
+                                    np_delta = numeric(),
+                                    per_cohort_metrics = data.frame(),
+                                    weighted_variance = list(),
+                                    partition_info = list()) {
+  if (!methods::is(panel, "BiomarkerPanelResult")) {
+    stop("`panel` must be a BiomarkerPanelResult.", call. = FALSE)
+  }
+  new(
+    "TransferablePanelResult",
+    panel,
+    np_threshold = np_threshold,
+    np_alpha = np_alpha,
+    np_delta = np_delta,
+    per_cohort_metrics = per_cohort_metrics,
+    weighted_variance = weighted_variance,
+    partition_info = partition_info
+  )
+}
 
 setValidity("TransferablePanelResult", function(object) {
   problems <- character()

@@ -107,8 +107,8 @@ select_ruv_features <- function(x_list,
                                 assay = NULL) {
   if (!requireNamespace("ruv", quietly = TRUE)) {
     stop(
-      "Package 'ruv' is required for RUV-4 feature selection but not installed.\n",
-      "Install it via: install.packages('ruv')",
+      "Package 'ruv' is required for RUV-4 feature selection. Install it ",
+      "with BiocManager::install('ruv').",
       call. = FALSE
     )
   }

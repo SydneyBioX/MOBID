@@ -123,11 +123,10 @@ NULL
       },
       error = function(e) {
         stop(
-          "Candidate evaluation failed for base features [",
-          paste(selected_base_features, collapse = ", "), "]: ",
+          "Candidate [", toString(selected_base_features),
+          "] could not be scored on the validation samples: ",
           conditionMessage(e),
-          "\nThis error occurred during fitness evaluation in the NSGA loop. ",
-          "Common causes: feature alignment mismatch between training and ",
+          " Common causes: feature alignment mismatch between training and ",
           "validation data, perfect separation in logistic regression, or ",
           "zero-variance features after transform. ",
           "Consider using regularized = TRUE or reducing max_features.",

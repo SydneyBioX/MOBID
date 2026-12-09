@@ -74,9 +74,10 @@
 #'   after base feature selection. The NSGA algorithm selects base features,
 #'   then this transform is applied on-the-fly. Defaults to `"pairwise_ratios"`,
 #'   which generates pairwise contrasts via [`pairwise_col_diff()`] to dampen
-#'   batch effects. Other options include `"pairwise_log_ratios"` (log-ratios
-#'   for compositional data), `"reference_norm"` (normalize relative to a
-#'   reference feature), and `"none"` (no transformation). Use
+#'   batch effects. Other options are `"pairwise_log_ratios"` (log-ratios
+#'   for data on the original scale) and `"none"` (no transformation). To
+#'   normalise every feature to one fixed reference feature, subtract that
+#'   feature from the log-scale data beforehand and use `"none"`. Use
 #'   [`register_feature_transform()`] to add custom strategies. See
 #'   [`feature_transform_registry()`] for available options.
 #' @param feature_alignment Strategy for aligning features across cohorts:
@@ -432,10 +433,9 @@ optimize_panel <- function(x, y,
 
   if (max_features < min_features_required) {
     stop("`max_features` must be at least ", min_features_required,
-         " when `regularized = TRUE`",
-         if (feature_transform %in% c("pairwise_ratios", "pairwise_log_ratios"))
-           paste0(" with feature_transform = '", feature_transform, "'") else "",
-         ". Either increase `max_features` or set `regularized = FALSE`.",
+         " when `regularized = TRUE` and `feature_transform = \"",
+         feature_transform, "\"`. Either increase `max_features` or set ",
+         "`regularized = FALSE`.",
          call. = FALSE)
   }
 
@@ -448,11 +448,7 @@ optimize_panel <- function(x, y,
   }
 
   # x_pool contains RAW (base) features - transform applied on-the-fly
-  ref_attr <- attr(x_raw, "reference_feature")
   x_pool <- x_raw[, feature_pool, drop = FALSE]
-  if (!is.null(ref_attr)) {
-    attr(x_pool, "reference_feature") <- ref_attr
-  }
   decision_dim <- ncol(x_pool)  # Decision dimension = number of BASE features
 
   if (anyNA(truth)) {
@@ -561,7 +557,7 @@ optimize_panel <- function(x, y,
   if (n_failed > 0L) {
     warning(
       n_failed, " candidate panel(s) could not be scored during the search ",
-      "and were treated as infeasible. First error: ",
+      "and were treated as infeasible. The first one reported: ",
       fitness_fn$failures$first,
       call. = FALSE
     )
@@ -654,8 +650,7 @@ optimize_panel <- function(x, y,
   # Return OptimizationResult (no model fitting)
   # Note: aggregated_x now stores RAW (untransformed) base features
   # Transform is applied on-the-fly during fit_panel() and evaluate_panel()
-  new(
-    "OptimizationResult",
+  OptimizationResult(
     solutions = solutions_df,
     feature_pool = feature_pool,
     control = control,

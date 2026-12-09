@@ -419,13 +419,13 @@ per_cohort_metrics(calibrated)
 
 The guarantee is bought with sensitivity, and the price is higher the
 fewer held-out controls there are: with a few dozen controls the
-threshold has to sit near the top of their scores. Applying the
-threshold to the test cohort shows the operating point a user of the
+threshold has to sit near the top of their scores. A calibrated panel is
+evaluated at its own threshold unless `cutoff_prob` says otherwise, so
+scoring it on the test cohort shows the operating point a user of the
 panel would actually get.
 
 ```{r calibrated-test}
-evaluate_panel(panel, test, "status",
-               cutoff_prob = np_threshold(calibrated))$metrics
+evaluate_panel(calibrated, test, "status")$metrics
 ```
 
 `find_threshold_for_sensitivity()` is the counterpart for rule-out

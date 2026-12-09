@@ -9,7 +9,7 @@ evaluate_panel_by_cohort(
   x,
   y,
   metrics = c("sensitivity", "specificity", "auc"),
-  cutoff_prob = 0.5,
+  cutoff_prob = NULL,
   positive = NULL,
   feature_transform = NULL,
   assay = NULL
@@ -30,7 +30,9 @@ name in \code{\link[=metric_registry]{metric_registry()}}, e.g. \code{"pauc"} or
 \code{"specificity_at_sensitivity"}). Defaults to
 \code{c("sensitivity", "specificity", "auc")}.}
 
-\item{cutoff_prob}{Classification probability threshold. Defaults to \code{0.5}.}
+\item{cutoff_prob}{Classification probability threshold. The default,
+\code{NULL}, uses the calibrated threshold when \code{panel} comes from
+\code{\link[=calibrate_panel]{calibrate_panel()}} and \code{0.5} otherwise.}
 
 \item{positive}{Label treated as the positive class. Defaults to the value
 stored in the panel, or \code{"Yes"}.}

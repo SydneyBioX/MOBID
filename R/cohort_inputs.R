@@ -160,13 +160,7 @@ NULL
         )
       }
       matrices <- lapply(matrices, function(mat) {
-        # Preserve reference_feature attribute through subsetting
-        ref_attr <- attr(mat, "reference_feature")
-        result <- mat[, feature_subset, drop = FALSE]
-        if (!is.null(ref_attr)) {
-          attr(result, "reference_feature") <- ref_attr
-        }
-        result
+        mat[, feature_subset, drop = FALSE]
       })
     }
 
@@ -226,10 +220,6 @@ NULL
     }
 
     combined_x <- do.call(rbind, matrices)
-    ref_attr <- attr(matrices[[1]], "reference_feature")
-    if (!is.null(ref_attr)) {
-      attr(combined_x, "reference_feature") <- ref_attr
-    }
 
     # Safe concatenation: all responses are now guaranteed to have identical levels
     truth <- factor(
@@ -266,12 +256,7 @@ NULL
           call. = FALSE
         )
       }
-      # Preserve reference_feature attribute through subsetting
-      ref_attr <- attr(x_mat, "reference_feature")
       x_mat <- x_mat[, feature_subset, drop = FALSE]
-      if (!is.null(ref_attr)) {
-        attr(x_mat, "reference_feature") <- ref_attr
-      }
     }
 
     x_mat <- .apply_feature_transform(list(x_mat), transform)[[1]]

@@ -298,15 +298,8 @@ calibrate_panel <- function(panel, x_heldout = NULL, y_heldout = NULL,
   weighted_var <- .compute_weighted_variance(per_cohort_df)
 
   # Construct TransferablePanelResult inheriting from panel
-  new(
-    "TransferablePanelResult",
-    base_features = panel@base_features,
-    features = panel@features,
-    metrics = panel@metrics,
-    objectives = panel@objectives,
-    control = panel@control,
-    training_data = panel@training_data,
-    model = panel@model,
+  TransferablePanelResult(
+    panel,
     np_threshold = np_result$threshold,
     np_alpha = np_alpha,
     np_delta = np_delta,

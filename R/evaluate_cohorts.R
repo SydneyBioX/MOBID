@@ -24,7 +24,9 @@ NULL
 #'   name in [metric_registry()], e.g. `"pauc"` or
 #'   `"specificity_at_sensitivity"`). Defaults to
 #'   `c("sensitivity", "specificity", "auc")`.
-#' @param cutoff_prob Classification probability threshold. Defaults to `0.5`.
+#' @param cutoff_prob Classification probability threshold. The default,
+#'   `NULL`, uses the calibrated threshold when `panel` comes from
+#'   [calibrate_panel()] and `0.5` otherwise.
 #' @param positive Label treated as the positive class. Defaults to the value
 #'   stored in the panel, or `"Yes"`.
 #' @param feature_transform Optional feature transform name. Defaults to the
@@ -61,11 +63,12 @@ evaluate_panel_by_cohort <- function(panel,
                                      x,
                                      y,
                                      metrics = c("sensitivity", "specificity", "auc"),
-                                     cutoff_prob = 0.5,
+                                     cutoff_prob = NULL,
                                      positive = NULL,
                                      feature_transform = NULL,
                                      assay = NULL) {
   stopifnot(inherits(panel, "BiomarkerPanelResult"))
+  cutoff_prob <- .default_cutoff(panel, cutoff_prob)
 
   # Get base and transformed features from panel
   base_features <- panel@base_features

@@ -13,7 +13,7 @@ evaluate_panel(
   assay = NULL,
   scoring_fn = NULL,
   feature_transform = NULL,
-  cutoff_prob = 0.5,
+  cutoff_prob = NULL,
   positive = NULL
 )
 }
@@ -44,11 +44,12 @@ default row-mean aggregation. Must have signature
 before evaluation. Defaults to the transform stored in the fitted panel,
 keeping training and validation pipelines aligned. Must be a registered
 transform name (see \code{\link[=feature_transform_registry]{feature_transform_registry()}}). Built-in options
-include \code{"pairwise_ratios"}, \code{"pairwise_log_ratios"}, \code{"reference_norm"},
-and \code{"none"}.}
+are \code{"pairwise_ratios"}, \code{"pairwise_log_ratios"} and \code{"none"}.}
 
-\item{cutoff_prob}{Classification probability threshold used for confusion
-matrix summaries and highlight point on the ROC curve. Defaults to \code{0.5}.}
+\item{cutoff_prob}{Classification probability threshold used for the
+threshold metrics, the confusion matrix and the highlighted point on the
+ROC curve. The default, \code{NULL}, uses the calibrated threshold when
+\code{panel} comes from \code{\link[=calibrate_panel]{calibrate_panel()}} and \code{0.5} otherwise.}
 
 \item{positive}{Label treated as the positive class when computing confusion
 matrices. Defaults to the positive class stored during training (typically

@@ -58,20 +58,6 @@ BEGIN_RCPP
     return rcpp_result_gen;
 END_RCPP
 }
-// reference_diff_cpp
-NumericMatrix reference_diff_cpp(NumericMatrix x, NumericVector ref_col, String ref_name, CharacterVector other_names);
-RcppExport SEXP _MOBID_reference_diff_cpp(SEXP xSEXP, SEXP ref_colSEXP, SEXP ref_nameSEXP, SEXP other_namesSEXP) {
-BEGIN_RCPP
-    Rcpp::RObject rcpp_result_gen;
-    Rcpp::RNGScope rcpp_rngScope_gen;
-    Rcpp::traits::input_parameter< NumericMatrix >::type x(xSEXP);
-    Rcpp::traits::input_parameter< NumericVector >::type ref_col(ref_colSEXP);
-    Rcpp::traits::input_parameter< String >::type ref_name(ref_nameSEXP);
-    Rcpp::traits::input_parameter< CharacterVector >::type other_names(other_namesSEXP);
-    rcpp_result_gen = Rcpp::wrap(reference_diff_cpp(x, ref_col, ref_name, other_names));
-    return rcpp_result_gen;
-END_RCPP
-}
 // compute_roc_curve_cpp
 DataFrame compute_roc_curve_cpp(NumericVector scores, LogicalVector is_positive);
 RcppExport SEXP _MOBID_compute_roc_curve_cpp(SEXP scoresSEXP, SEXP is_positiveSEXP) {
@@ -90,7 +76,6 @@ static const R_CallMethodDef CallEntries[] = {
     {"_MOBID_score_transferable_features_cpp", (DL_FUNC) &_MOBID_score_transferable_features_cpp, 1},
     {"_MOBID_aggregate_de_pvalues_cpp", (DL_FUNC) &_MOBID_aggregate_de_pvalues_cpp, 2},
     {"_MOBID_pairwise_col_diff_cpp", (DL_FUNC) &_MOBID_pairwise_col_diff_cpp, 2},
-    {"_MOBID_reference_diff_cpp", (DL_FUNC) &_MOBID_reference_diff_cpp, 4},
     {"_MOBID_compute_roc_curve_cpp", (DL_FUNC) &_MOBID_compute_roc_curve_cpp, 2},
     {NULL, NULL, 0}
 };

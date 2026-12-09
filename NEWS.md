@@ -25,10 +25,11 @@ distributed from GitHub, and several of the changes below alter results.
   at a required sensitivity, combined across cohorts.
 * `select_nonredundant_features()` ranks features by relevance with a
   penalty for within-cohort correlation with features already chosen.
-* `show()` methods for `OptimizationResult`, `BiomarkerPanelResult` and
-  `TransferablePanelResult`, validity methods for all three, and the
-  accessors `training_data()`, `heldout_data()`, `feature_pool()` and
-  `control_parameters()`.
+* `OptimizationResult`, `BiomarkerPanelResult` and
+  `TransferablePanelResult` each gain a constructor of the same name, a
+  validity method and a `show()` method, and the accessors
+  `training_data()`, `heldout_data()`, `feature_pool()` and
+  `control_parameters()` read the stored data and settings.
 * `simulate_expression_data()` gains `n_informative` and documents the
   generating model.
 * `print()` method for the result of `analyze_feature_stability()`.
@@ -67,7 +68,9 @@ distributed from GitHub, and several of the changes below alter results.
   operating points that a real threshold attains.
 * `calibrate_panel()` uses the order-statistic Neyman-Pearson rule, defaults
   to the held-out partition stored by `optimize_panel()`, and weights
-  cohorts by sample size.
+  cohorts by sample size. `evaluate_panel()` and
+  `evaluate_panel_by_cohort()` evaluate a calibrated panel at its
+  calibrated threshold unless `cutoff_prob` is given.
 * `select_de_features(combination_method = "maxP")` implements Wilkinson's
   maximum-p rule, in which the weakest cohort decides. It previously
   rewarded the strongest cohort.
@@ -87,6 +90,9 @@ distributed from GitHub, and several of the changes below alter results.
 * The `fitness_cv` argument of `optimize_panel()`: use `fitness_mode`.
 * The `fake_gene_expression` dataset: generate equivalent data with
   `simulate_expression_data()`.
+* The `"reference_norm"` feature transform, which could not be used in a
+  search. To normalise to a fixed reference feature, subtract it from the
+  log-scale data and use `feature_transform = "none"`.
 
 ## Bug fixes
 
@@ -98,6 +104,8 @@ distributed from GitHub, and several of the changes below alter results.
   feature names that contain the transform separator before the search
   starts.
 * A `data.frame` passed as `x` is no longer mistaken for a list of cohorts.
+* `define_objectives()` and `build_objectives()` accept `directions` for a
+  subset of the metrics.
 * The Youden cut-off no longer fails when several thresholds are optimal.
 * `evaluate_panel()` reports threshold metrics at the requested cut-off.
 * `fit_np_panel()` fits a one-term panel with plain logistic regression

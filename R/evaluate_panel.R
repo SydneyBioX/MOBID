@@ -36,10 +36,11 @@ NULL
 #'   before evaluation. Defaults to the transform stored in the fitted panel,
 #'   keeping training and validation pipelines aligned. Must be a registered
 #'   transform name (see [`feature_transform_registry()`]). Built-in options
-#'   include `"pairwise_ratios"`, `"pairwise_log_ratios"`, `"reference_norm"`,
-#'   and `"none"`.
-#' @param cutoff_prob Classification probability threshold used for confusion
-#'   matrix summaries and highlight point on the ROC curve. Defaults to `0.5`.
+#'   are `"pairwise_ratios"`, `"pairwise_log_ratios"` and `"none"`.
+#' @param cutoff_prob Classification probability threshold used for the
+#'   threshold metrics, the confusion matrix and the highlighted point on the
+#'   ROC curve. The default, `NULL`, uses the calibrated threshold when
+#'   `panel` comes from [calibrate_panel()] and `0.5` otherwise.
 #' @param positive Label treated as the positive class when computing confusion
 #'   matrices. Defaults to the positive class stored during training (typically
 #'   `"Yes"`). Specify explicitly to override.
@@ -72,10 +73,11 @@ evaluate_panel <- function(panel, x, y,
                            assay = NULL,
                            scoring_fn = NULL,
                            feature_transform = NULL,
-                           cutoff_prob = 0.5,
+                           cutoff_prob = NULL,
                            positive = NULL) {
   stopifnot(inherits(panel, "BiomarkerPanelResult"))
 
+  cutoff_prob <- .default_cutoff(panel, cutoff_prob)
   .validate_probability(cutoff_prob, "cutoff_prob", bounds = "open")
 
   # Use stored positive class from training if not explicitly specified

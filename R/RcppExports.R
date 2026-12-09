@@ -37,17 +37,6 @@
     .Call(`_MOBID_pairwise_col_diff_cpp`, x, col_names)
 }
 
-#' @title Compute differences relative to a reference column (C++)
-#' @param x A numeric matrix (excluding reference column)
-#' @param ref_col The reference column vector
-#' @param ref_name Name of the reference feature
-#' @param other_names Names of other columns
-#' @return A matrix of differences (other - ref)
-#' @noRd
-.reference_diff_cpp <- function(x, ref_col, ref_name, other_names) {
-    .Call(`_MOBID_reference_diff_cpp`, x, ref_col, ref_name, other_names)
-}
-
 #' @title Compute ROC curve efficiently (C++)
 #' @param scores Numeric vector of predicted scores
 #' @param is_positive Logical vector indicating positive class membership

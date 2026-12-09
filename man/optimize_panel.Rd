@@ -66,9 +66,10 @@ searches every shared feature and is an error when there are more than
 after base feature selection. The NSGA algorithm selects base features,
 then this transform is applied on-the-fly. Defaults to \code{"pairwise_ratios"},
 which generates pairwise contrasts via \code{\link[=pairwise_col_diff]{pairwise_col_diff()}} to dampen
-batch effects. Other options include \code{"pairwise_log_ratios"} (log-ratios
-for compositional data), \code{"reference_norm"} (normalize relative to a
-reference feature), and \code{"none"} (no transformation). Use
+batch effects. Other options are \code{"pairwise_log_ratios"} (log-ratios
+for data on the original scale) and \code{"none"} (no transformation). To
+normalise every feature to one fixed reference feature, subtract that
+feature from the log-scale data beforehand and use \code{"none"}. Use
 \code{\link[=register_feature_transform]{register_feature_transform()}} to add custom strategies. See
 \code{\link[=feature_transform_registry]{feature_transform_registry()}} for available options.}
 

@@ -5,6 +5,23 @@
 \alias{BiomarkerPanelResult-class}
 \alias{BiomarkerPanelResult}
 \title{Biomarker Panel Result Class}
+\usage{
+BiomarkerPanelResult(
+  base_features = character(),
+  features = character(),
+  metrics = numeric(),
+  objectives = data.frame(),
+  control = list(),
+  training_data = list(),
+  model = NULL
+)
+}
+\arguments{
+\item{base_features, features, metrics, objectives, control, training_data, model}{Values for the slots of the same name.}
+}
+\value{
+\code{BiomarkerPanelResult()} returns a \code{BiomarkerPanelResult} object.
+}
 \description{
 Stores a fitted biomarker panel including selected biomarkers,
 performance summaries, and the trained model. This class is
@@ -35,6 +52,8 @@ transformed features.}
 \section{Creating objects}{
 
 Objects of this class are returned by \code{\link[=fit_panel]{fit_panel()}}.
+\code{BiomarkerPanelResult()} is the constructor that function uses: it takes
+one argument per slot and checks the validity of the result.
 }
 
 \section{Accessors}{
@@ -65,6 +84,14 @@ panel <- fit_panel(opt, solution_id = 1)
 panel
 panel_base_features(panel)
 panel_metrics(panel)
+
+# The constructor assembles a panel from its parts and validates it
+BiomarkerPanelResult(
+    base_features = panel_base_features(panel),
+    features = panel_features(panel),
+    metrics = panel_metrics(panel),
+    model = panel_model(panel)
+)
 }
 \seealso{
 \code{\link[=evaluate_panel]{evaluate_panel()}}, \code{\link[=evaluate_panel_by_cohort]{evaluate_panel_by_cohort()}} and

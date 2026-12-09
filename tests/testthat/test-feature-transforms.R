@@ -7,7 +7,6 @@
 transform_none <- MOBID:::transform_none
 transform_pairwise_ratios <- MOBID:::transform_pairwise_ratios
 transform_pairwise_log_ratios <- MOBID:::transform_pairwise_log_ratios
-transform_reference_norm <- MOBID:::transform_reference_norm
 
 test_that("register_feature_transform adds new transforms", {
   custom_transform <- function(x) x * 2
@@ -62,30 +61,6 @@ test_that("transform_pairwise_log_ratios generates all pairs", {
 
   expected_pairs <- 4 * 3 / 2
   expect_equal(ncol(result), expected_pairs)
-})
-
-test_that("transform_reference_norm normalizes to reference", {
-  x <- matrix(c(10, 20, 30, 5, 10, 15, 2, 4, 6), nrow = 3, ncol = 3)
-  colnames(x) <- c("A", "B", "Ref")
-  attr(x, "reference_feature") <- "Ref"
-
-  result <- transform_reference_norm(x)
-
-  expect_equal(ncol(result), 2)
-  expect_equal(result[, "A--Ref"], x[, "A"] - x[, "Ref"])
-  expect_equal(result[, "B--Ref"], x[, "B"] - x[, "Ref"])
-})
-
-test_that("transform_reference_norm warns when only reference feature exists", {
-  x <- matrix(1:3, nrow = 3, ncol = 1)
-  colnames(x) <- "Ref"
-  attr(x, "reference_feature") <- "Ref"
-
-  expect_warning(
-    result <- transform_reference_norm(x),
-    "requires at least one non-reference feature"
-  )
-  expect_identical(result, x)
 })
 
 test_that(".apply_feature_transform applies transform to all matrices", {

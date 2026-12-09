@@ -3,7 +3,30 @@
 \docType{class}
 \name{OptimizationResult-class}
 \alias{OptimizationResult-class}
+\alias{OptimizationResult}
 \title{Optimization Result Class}
+\usage{
+OptimizationResult(
+  solutions = data.frame(),
+  feature_pool = character(),
+  control = list(),
+  training_signature = list(),
+  aggregated_x = NULL,
+  aggregated_y = NULL,
+  aggregated_cohort = NULL,
+  history = list()
+)
+}
+\arguments{
+\item{solutions, feature_pool, control, training_signature}{Values for the
+slots of the same name.}
+
+\item{aggregated_x, aggregated_y, aggregated_cohort, history}{Values for the
+slots of the same name.}
+}
+\value{
+\code{OptimizationResult()} returns an \code{OptimizationResult} object.
+}
 \description{
 Stores multi-objective optimization results from NSGA-II/III including the
 Pareto-optimal solutions, feature pool, and training data. This class is
@@ -40,9 +63,11 @@ objective (in user-facing direction). See \code{\link[=nsga_history]{nsga_histor
 
 \section{Creating objects}{
 
-Objects of this class are returned by \code{\link[=optimize_panel]{optimize_panel()}}. They are not
-meant to be built by hand, and their slots should be read through the
-accessors below rather than with \code{@}.
+Objects of this class are returned by \code{\link[=optimize_panel]{optimize_panel()}}, which is how
+they are normally obtained. \code{OptimizationResult()} is the constructor that
+function uses: it takes one argument per slot and checks the validity of
+the result. Slots should be read through the accessors below rather than
+with \code{@}.
 }
 
 \section{Accessors}{
@@ -78,6 +103,14 @@ opt <- optimize_panel(
 opt
 n_solutions(opt)
 summarize_solutions(opt)
+
+# The constructor assembles a result from its parts and validates it
+rebuilt <- OptimizationResult(
+    solutions = solutions(opt),
+    feature_pool = feature_pool(opt),
+    control = control_parameters(opt)
+)
+n_solutions(rebuilt)
 }
 \seealso{
 \code{\link[=fit_panel]{fit_panel()}} to fit one of the solutions.

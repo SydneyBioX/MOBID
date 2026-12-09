@@ -207,6 +207,16 @@ build_objectives <- function(metrics,
                  paste(missing, collapse = ", ")), call. = FALSE)
   }
 
+  unknown <- setdiff(names(directions), metrics)
+  if (length(directions) && (is.null(names(directions)) || length(unknown))) {
+    stop(
+      "`directions` must be named by the metrics it overrides",
+      if (length(unknown)) c("; not among `metrics`: ", toString(unknown)),
+      ".",
+      call. = FALSE
+    )
+  }
+
   objs <- lapply(metrics, function(name) {
     entry <- registry[[name]]
     extras <- params[[name]]
@@ -216,7 +226,7 @@ build_objectives <- function(metrics,
       extras <- as.list(extras)
     }
     direction <- entry$direction
-    if (!is.null(directions) && !is.null(directions[[name]])) {
+    if (name %in% names(directions)) {
       direction <- match.arg(directions[[name]], c("maximize", "minimize"))
     }
     fun <- entry$fun

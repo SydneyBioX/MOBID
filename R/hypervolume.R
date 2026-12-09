@@ -165,7 +165,7 @@ setMethod(
 .compute_hypervolume <- function(points_user, directions, ref, ref_buffer) {
   if (!requireNamespace("emoa", quietly = TRUE)) {
     stop("Package 'emoa' is required for hypervolume(). Install it with ",
-         "install.packages('emoa').", call. = FALSE)
+         "BiocManager::install('emoa').", call. = FALSE)
   }
 
   if (is.null(ref)) {

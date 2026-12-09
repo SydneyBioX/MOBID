@@ -73,3 +73,35 @@ test_that("ROC curves reject missing scores", {
   curve <- .compute_roc_curve(truth, c(0.1, 0.8, 0.3, 0.9), "Yes")
   expect_equal(range(curve$tpr), c(0, 1))
 })
+
+test_that("constructors build valid objects and enforce validity", {
+  empty <- OptimizationResult()
+  expect_s4_class(empty, "OptimizationResult")
+  expect_identical(n_solutions(empty), 0L)
+  expect_true(methods::validObject(empty))
+  expect_identical(feature_pool(empty), character())
+  expect_error(OptimizationResult(feature_pool = c("a", NA)), "missing")
+
+  panel <- BiomarkerPanelResult(
+    base_features = c("a", "b"), features = "a__b", metrics = c(auc = 0.8)
+  )
+  expect_s4_class(panel, "BiomarkerPanelResult")
+  expect_identical(panel_base_features(panel), c("a", "b"))
+  expect_true(methods::validObject(BiomarkerPanelResult()))
+  expect_error(BiomarkerPanelResult(metrics = c(1, 2)), "named")
+
+  calibrated <- TransferablePanelResult(panel, np_threshold = 0.4,
+                                        np_alpha = 0.1, np_delta = 0.05)
+  expect_s4_class(calibrated, "TransferablePanelResult")
+  expect_identical(panel_features(calibrated), "a__b")
+  expect_identical(panel_metrics(calibrated), c(auc = 0.8))
+  expect_identical(np_threshold(calibrated), 0.4)
+  expect_error(TransferablePanelResult(panel, np_alpha = 1.5), "np_alpha")
+  expect_error(TransferablePanelResult(list()), "BiomarkerPanelResult")
+
+  # Re-calibrating an already calibrated panel keeps the panel and replaces
+  # the threshold
+  again <- TransferablePanelResult(calibrated, np_threshold = 0.6)
+  expect_identical(np_threshold(again), 0.6)
+  expect_identical(panel_base_features(again), c("a", "b"))
+})

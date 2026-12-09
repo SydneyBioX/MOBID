@@ -255,11 +255,6 @@ NULL
   }
 
   combined_x <- rbind(train_inputs$x, val_inputs$x)
-  # rbind() drops attributes; reference_norm needs its reference feature back.
-  ref_attr <- attr(train_inputs$x, "reference_feature")
-  if (!is.null(ref_attr)) {
-    attr(combined_x, "reference_feature") <- ref_attr
-  }
 
   list(
     x = combined_x,
