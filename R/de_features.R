@@ -38,6 +38,12 @@ NULL
 #' z-scores before they are combined. The combined values therefore order
 #' the features but are not calibrated p-values, and every cohort carries
 #' the same weight whatever its size.
+#'
+#' Every combination rule is a one-sided test. It is applied once for
+#' "higher in cases" and once for "lower in cases", and a feature is ranked
+#' by the smaller of the two results, so a feature that is consistently lower
+#' in cases ranks exactly as high as one that is consistently higher by the
+#' same amount.
 #' @section Input scale:
 #' Features are assumed to be on a log scale with roughly constant variance
 #' (for example log2 CPM, RMA values or log intensities). Raw counts should

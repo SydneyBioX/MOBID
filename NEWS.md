@@ -74,6 +74,12 @@ distributed from GitHub, and several of the changes below alter results.
 * `select_de_features(combination_method = "maxP")` implements Wilkinson's
   maximum-p rule, in which the weakest cohort decides. It previously
   rewarded the strongest cohort.
+* `select_de_features()` and `select_features_for_ratios()` rank features
+  that are lower in cases by the same rule as features that are higher. Each
+  combination method was previously applied in one direction only, so with
+  `"OSP"`, `"Fisher"` and `"maxP"` the two directions were ranked by
+  different rules, and with many cohorts strongly down-regulated features
+  were tied. `"Stouffer"` is unchanged apart from the ties.
 * `select_discriminative_features()` orients each cohort's AUC along the
   feature's overall direction, so a feature whose direction flips between
   cohorts is penalised.

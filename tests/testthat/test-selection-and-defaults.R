@@ -141,6 +141,42 @@ test_that("maxP requires evidence in every cohort", {
   expect_lt(match("g002", names(stouffer)), match("g002", names(max_p)))
 })
 
+test_that("cohort combination treats up- and down-regulation alike", {
+  set.seed(21)
+  n_genes <- 2000
+  for (n_cohorts in c(3L, 8L)) {
+    t_matrix <- matrix(rnorm(n_genes * n_cohorts), ncol = n_cohorts,
+                       dimnames = list(sprintf("g%04d", seq_len(n_genes)), NULL))
+    effect <- seq(4, 12, length.out = 30)
+    down <- rownames(t_matrix)[1:30]
+    up <- rownames(t_matrix)[31:60]
+    t_matrix[down, ] <- t_matrix[down, ] - effect
+    t_matrix[up, ] <- t_matrix[up, ] + effect
+
+    for (method in c("OSP", "Stouffer", "Fisher", "maxP")) {
+      combined <- .aggregate_de_pvalues(t_matrix, method)
+      top <- names(combined)[1:60]
+      expect_setequal(top, c(down, up))
+      # Equal graded effects in both directions: the top half is balanced
+      n_down_top <- sum(names(combined)[1:30] %in% down)
+      expect_gte(n_down_top, 12)
+      expect_lte(n_down_top, 18)
+      expect_true(all(combined > 0 & combined <= 1))
+      expect_false(is.unsorted(combined))
+    }
+  }
+
+  # Mirroring the data mirrors nothing in the ranking
+  t_small <- matrix(rnorm(300), ncol = 3,
+                    dimnames = list(sprintf("g%03d", 1:100), NULL))
+  for (method in c("OSP", "Stouffer", "Fisher", "maxP")) {
+    expect_equal(
+      .aggregate_de_pvalues(-t_small, method)[rownames(t_small)],
+      .aggregate_de_pvalues(t_small, method)[rownames(t_small)]
+    )
+  }
+})
+
 test_that("transferable selection works with one cohort", {
   sim <- simulate_expression_data(p = 40, n = 60, k = 1, seed = 14)
   selected <- select_transferable_features(sim$x_list, sim$y_list,
