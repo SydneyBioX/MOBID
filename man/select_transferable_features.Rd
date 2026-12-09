@@ -67,3 +67,10 @@ column names. For more flexible alignment strategies (e.g., majority
 voting or median imputation), use the \code{feature_alignment} parameter
 in \code{\link[=optimize_panel]{optimize_panel()}}.
 }
+\examples{
+sim <- simulate_expression_data(p = 300, n = 40, k = 3, seed = 1)
+selected <- select_transferable_features(
+    sim$x_list[1:2], sim$y_list[1:2], n_features = 10
+)
+str(selected, max.level = 1)
+}

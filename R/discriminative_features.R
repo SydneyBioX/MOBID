@@ -46,6 +46,16 @@ NULL
 #' @export
 #'
 #' @importFrom stats sd
+#' @examples
+#' sim <- simulate_expression_data(p = 300, n = 40, k = 3, seed = 1)
+#'
+#' # Rank on two cohorts; keep the third for testing
+#' selected <- select_discriminative_features(
+#'     sim$x_list[1:2], sim$y_list[1:2], n_features = 10, min_auc = 0.55
+#' )
+#' selected$features
+#' head(selected$scores)
+#' selected$per_cohort_auc[1:3, ]
 select_discriminative_features <- function(x_list,
                                            y_list,
                                            n_features = 50L,

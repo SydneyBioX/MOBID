@@ -35,16 +35,17 @@ between all Pareto-optimal solutions. Accepts either an
 \code{\link{BiomarkerPanelResult}} (legacy path).
 }
 \examples{
-\dontrun{
-# From an OptimizationResult (preferred):
-stability <- analyze_feature_stability(opt_result)
-stability$frequencies
-plot_feature_stability(stability)
-
-# Gene-level frequencies with pairwise transforms:
-stability_genes <- analyze_feature_stability(opt_result,
-                                             feature_type = "base_features")
-}
+sim <- simulate_expression_data(p = 30, n = 40, k = 2, seed = 1)
+opt <- optimize_panel(
+    sim$x_list, sim$y_list,
+    objectives = define_objectives(c("auc", "num_features")),
+    max_features = 4, feature_transform = "none", regularized = FALSE,
+    algorithm = "NSGA-II", nsga_control = list(popSize = 12, maxiter = 3),
+    seed = 1
+)
+stability <- analyze_feature_stability(opt, feature_type = "base_features")
+head(stability$frequencies)
+stability$mean_jaccard
 }
 \seealso{
 \code{\link[=compute_inclusion_frequencies]{compute_inclusion_frequencies()}}, \code{\link[=plot_feature_stability]{plot_feature_stability()}}

@@ -23,3 +23,14 @@ Get the number of Pareto-optimal solutions in an \code{OptimizationResult}.
 \item \code{n_solutions(OptimizationResult)}: Return the number of solutions.
 
 }}
+\examples{
+sim <- simulate_expression_data(p = 30, n = 40, k = 2, seed = 1)
+opt <- optimize_panel(
+    sim$x_list, sim$y_list,
+    objectives = define_objectives(c("auc", "num_features")),
+    max_features = 4, feature_transform = "none", regularized = FALSE,
+    algorithm = "NSGA-II", nsga_control = list(popSize = 12, maxiter = 3),
+    seed = 1
+)
+n_solutions(opt)
+}

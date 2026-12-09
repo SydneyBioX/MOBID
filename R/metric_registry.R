@@ -114,6 +114,20 @@ NULL
 #' @param overwrite Logical; set to `TRUE` to replace an existing registration.
 #' @return Invisibly, the registered name.
 #' @export
+#' @examples
+#' # A custom metric: difference in mean score between the classes
+#' score_gap <- function(truth, scores, selected = NULL, ...) {
+#'     truth <- ensure_binary_response(truth)
+#'     mean(scores[truth == "Yes"]) - mean(scores[truth == "No"])
+#' }
+#' register_metric("score_gap", score_gap, direction = "maximize",
+#'                 label = "Mean score gap", overwrite = TRUE)
+#' "score_gap" %in% names(metric_registry())
+#'
+#' # It can now be used like a built-in objective
+#' objectives <- define_objectives(c("score_gap", "num_features"))
+#' truth <- factor(c("No", "No", "Yes", "Yes"), levels = c("No", "Yes"))
+#' objectives$score_gap$fun(truth, c(0.2, 0.4, 0.5, 0.9))
 register_metric <- function(name, fun,
                              direction = c("maximize", "minimize"),
                              label = name,
@@ -138,6 +152,15 @@ register_metric <- function(name, fun,
 #'
 #' @return Named list of metric registrations (`fun`, `direction`, `label`).
 #' @export
+#' @examples
+#' registry <- metric_registry()
+#'
+#' # Available metrics, their direction and whether they need a cutoff
+#' data.frame(
+#'     direction = vapply(registry, `[[`, character(1), "direction"),
+#'     cutoff_dependent = vapply(registry, `[[`, logical(1), "cutoff_dependent"),
+#'     label = vapply(registry, `[[`, character(1), "label")
+#' )
 metric_registry <- function() {
   if (length(ls(.metric_registry)) == 0L) {
     return(list())
@@ -158,6 +181,16 @@ metric_registry <- function() {
 #'   direction for subsets of `metrics`.
 #' @return Named list of objective descriptors.
 #' @export
+#' @examples
+#' objectives <- build_objectives(c("auc", "sensitivity", "num_features"))
+#' vapply(objectives, function(objective) objective$direction, character(1))
+#'
+#' # Each objective scores predicted probabilities against the truth
+#' truth <- factor(c("No", "No", "Yes", "Yes"), levels = c("No", "Yes"))
+#' objectives$auc$fun(truth, c(0.1, 0.6, 0.4, 0.9))
+#'
+#' # Metric parameters and custom directions
+#' build_objectives("pauc", params = list(pauc = list(sens_floor = 0.9)))
 build_objectives <- function(metrics,
                              params = list(),
                              directions = NULL) {

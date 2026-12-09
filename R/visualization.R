@@ -31,11 +31,19 @@
 #' @export
 #' @seealso [optimize_panel()], [nsga_history()], [hypervolume_history()]
 #' @examples
-#' \dontrun{
-#' opt <- optimize_panel(x, y, record_history = TRUE)
-#' anim <- plot_pareto_evolution(opt)
-#' anim  # display in RStudio viewer
-#' plot_pareto_evolution(opt, path = "evolution.gif")
+#' if (requireNamespace("ggplot2", quietly = TRUE) &&
+#'     requireNamespace("patchwork", quietly = TRUE) &&
+#'     requireNamespace("magick", quietly = TRUE)) {
+#'     sim <- simulate_expression_data(p = 20, n = 40, k = 2, seed = 1)
+#'     opt <- optimize_panel(
+#'         sim$x_list, sim$y_list,
+#'         max_features = 4, feature_transform = "none", regularized = FALSE,
+#'         algorithm = "NSGA-II", nsga_control = list(popSize = 12, maxiter = 2),
+#'         record_history = TRUE, seed = 1
+#'     )
+#'     animation <- plot_pareto_evolution(opt, top_n_features = 5,
+#'                                        width = 400, height = 200)
+#'     length(animation)
 #' }
 plot_pareto_evolution <- function(optimization_result,
                                   x_metric = "sensitivity",
@@ -221,7 +229,8 @@ plot_pareto_evolution <- function(optimization_result,
 #' @param on_error One of `"warn"` or `"stop"`. Controls behaviour when a
 #'   solution fails evaluation. `"warn"` (default) skips the solution with a
 #'   warning; `"stop"` raises an error immediately.
-#' @param regularized Logical; passed to [fit_panel()]. Default `TRUE`.
+#' @param regularized Logical; passed to [fit_panel()]. The default `NULL`
+#'   uses the model type of the optimisation.
 #' @param verbose Logical; print progress messages. Default `interactive()`.
 #' @return A `ggplot` object. The underlying metrics data frame is accessible
 #'   via `$data`.
@@ -229,11 +238,20 @@ plot_pareto_evolution <- function(optimization_result,
 #' @seealso [evaluate_pareto_solutions()], [optimize_panel()], [fit_panel()],
 #'   [evaluate_panel()]
 #' @examples
-#' \dontrun{
-#' opt <- optimize_panel(x_train, y_train, objectives = define_objectives())
-#' p <- plot_pareto_front(opt, x_test, y_test)
-#' p          # display plot
-#' p$data     # access metrics data.frame
+#' if (requireNamespace("ggplot2", quietly = TRUE)) {
+#'     sim <- simulate_expression_data(p = 30, n = 40, k = 3, seed = 1)
+#'     opt <- optimize_panel(
+#'         sim$x_list[1:2], sim$y_list[1:2],
+#'         max_features = 4, feature_transform = "none", regularized = FALSE,
+#'         algorithm = "NSGA-II", nsga_control = list(popSize = 12, maxiter = 3),
+#'         seed = 1
+#'     )
+#'
+#'     # Every solution refitted and scored on the cohort left out of the search
+#'     front_plot <- plot_pareto_front(opt, sim$x_list[[3]], sim$y_list[[3]],
+#'                                     verbose = FALSE)
+#'     front_plot
+#'     head(front_plot$data)
 #' }
 plot_pareto_front <- function(optimization_result,
                               x = NULL,
@@ -252,7 +270,7 @@ plot_pareto_front <- function(optimization_result,
                               color_label = NULL,
                               connect = FALSE,
                               on_error = c("warn", "stop"),
-                              regularized = TRUE,
+                              regularized = NULL,
                               verbose = interactive()) {
   if (!requireNamespace("ggplot2", quietly = TRUE)) {
     stop("ggplot2 is required for plot_pareto_front()", call. = FALSE)
@@ -330,9 +348,19 @@ plot_pareto_front <- function(optimization_result,
 #' @export
 #' @seealso [analyze_feature_stability()]
 #' @examples
-#' # stability <- analyze_feature_stability(panel_result)
-#' # plot_feature_stability(stability)
-#' # plot_feature_stability(stability, top_n = 10, highlight_threshold = 0.7)
+#' if (requireNamespace("ggplot2", quietly = TRUE)) {
+#'     sim <- simulate_expression_data(p = 30, n = 40, k = 2, seed = 1)
+#'     opt <- optimize_panel(
+#'         sim$x_list, sim$y_list,
+#'         objectives = define_objectives(c("auc", "num_features")),
+#'         max_features = 4, feature_transform = "none", regularized = FALSE,
+#'         algorithm = "NSGA-II", nsga_control = list(popSize = 12, maxiter = 3),
+#'         seed = 1
+#'     )
+#'     stability <- analyze_feature_stability(opt,
+#'                                            feature_type = "base_features")
+#'     plot_feature_stability(stability, top_n = 10)
+#' }
 plot_feature_stability <- function(stability_result,
                                    top_n = 20L,
                                    highlight_threshold = 0.5,
@@ -433,13 +461,22 @@ plot_feature_stability <- function(stability_result,
 #' @export
 #' @seealso [evaluate_panel_by_cohort()]
 #' @examples
-#' # cohort_metrics <- evaluate_panel_by_cohort(panel, x_list, y_list)
-#' # plot_cohort_comparison(cohort_metrics)
-#' #
-#' # Compare methods:
-#' # moo_metrics$method <- "MOO"
-#' # lasso_metrics$method <- "LASSO"
-#' # plot_cohort_comparison(rbind(moo_metrics, lasso_metrics))
+#' if (requireNamespace("ggplot2", quietly = TRUE)) {
+#'     # A data frame as returned by evaluate_panel_by_cohort()
+#'     cohort_metrics <- data.frame(
+#'         cohort = c("A", "B", "C"),
+#'         sensitivity = c(0.82, 0.75, 0.68),
+#'         specificity = c(0.70, 0.78, 0.81),
+#'         auc = c(0.84, 0.80, 0.77)
+#'     )
+#'     plot_cohort_comparison(cohort_metrics)
+#'
+#'     # Two methods side by side
+#'     reference <- transform(cohort_metrics, auc = auc - 0.05)
+#'     cohort_metrics$method <- "Panel"
+#'     reference$method <- "Reference"
+#'     plot_cohort_comparison(rbind(cohort_metrics, reference), metrics = "auc")
+#' }
 plot_cohort_comparison <- function(cohort_metrics,
                                    metrics = NULL,
                                    facet_by = c("metric", "cohort"),

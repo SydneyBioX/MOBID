@@ -11,8 +11,8 @@ fit_panel(
   x = NULL,
   y = NULL,
   cohort = NULL,
-  regularized = TRUE,
-  regularized_alpha = 0.5,
+  regularized = NULL,
+  regularized_alpha = NULL,
   cv = FALSE,
   cv_folds = 5L
 )
@@ -21,8 +21,9 @@ fit_panel(
 \item{optimization_result}{An \code{OptimizationResult} from \code{\link[=optimize_panel]{optimize_panel()}}.}
 
 \item{solution_id}{Integer specifying which Pareto solution to use. If
-\code{NULL} (default), automatically selects the solution with the best
-value on the first objective.}
+\code{NULL} (default), the most balanced solution is used: every objective
+is rescaled to \verb{[0, 1]} over the front and the solution whose worst
+objective is best is taken. A message names the solution chosen.}
 
 \item{features}{Character vector of features to use. If provided, overrides
 the features from \code{solution_id}. Must be a subset of the feature pool.}
@@ -36,14 +37,19 @@ response from the optimization result.}
 \item{cohort}{Optional cohort factor. If \code{NULL}, uses the stored cohort
 from the optimization result.}
 
-\item{regularized}{Logical; if \code{TRUE} (default), use regularized regression
-(elastic net via glmnet). If \code{FALSE}, use standard logistic regression.}
+\item{regularized}{Logical; \code{TRUE} fits an elastic net with glmnet,
+\code{FALSE} an unpenalised logistic regression. The default \code{NULL} uses the
+model type the candidates were scored with in \code{\link[=optimize_panel]{optimize_panel()}}, so
+that the fitted panel is the model the front's metrics refer to.}
 
-\item{regularized_alpha}{Elastic net mixing parameter when \code{regularized = TRUE}.
-\code{alpha = 1} is lasso, \code{alpha = 0} is ridge. Default is 0.5 (elastic net).}
+\item{regularized_alpha}{Elastic net mixing parameter when the model is
+regularized (\code{1} is lasso, \code{0} is ridge). The default \code{NULL} uses the
+value from \code{\link[=optimize_panel]{optimize_panel()}}.}
 
-\item{cv}{Logical; if \code{TRUE}, use cross-validation when fitting the final
-model (only applies when \code{regularized = FALSE}). Default is \code{FALSE}.}
+\item{cv}{Logical; if \code{TRUE}, the coefficients of the unpenalised model
+are averaged over cross-validation folds. Ignored, with a warning, for
+a regularized model, whose penalty is already chosen by
+cross-validation. Default is \code{FALSE}.}
 
 \item{cv_folds}{Number of cross-validation folds when \code{cv = TRUE}.
 Default is 5.}
@@ -57,22 +63,23 @@ a selected Pareto solution. Returns a \code{BiomarkerPanelResult} with the
 fitted model ready for evaluation.
 }
 \examples{
-\dontrun{
-# Run optimization
-opt <- optimize_panel(x, y, objectives = define_objectives())
-
-# Inspect solutions
+sim <- simulate_expression_data(p = 30, n = 40, k = 2, seed = 1)
+opt <- optimize_panel(
+    sim$x_list, sim$y_list,
+    objectives = define_objectives(c("auc", "num_features")),
+    max_features = 4, feature_transform = "none", regularized = FALSE,
+    algorithm = "NSGA-II", nsga_control = list(popSize = 12, maxiter = 3),
+    seed = 1
+)
 summarize_solutions(opt)
 
-# Fit model on best solution (auto-selected)
+# A chosen solution
+panel <- fit_panel(opt, solution_id = 1)
+panel
+
+# Without `solution_id` the most balanced solution of the front is used
 panel <- fit_panel(opt)
-
-# Or specify a particular solution
-panel <- fit_panel(opt, solution_id = 3)
-
-# Evaluate on held-out data
-evaluate_panel(panel, x_test, y_test)
-}
+coef(panel_model(panel))
 }
 \seealso{
 \code{\link[=optimize_panel]{optimize_panel()}}, \code{\link[=evaluate_panel]{evaluate_panel()}}

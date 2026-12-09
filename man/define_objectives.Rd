@@ -43,3 +43,18 @@ Assemble a list of objective descriptors ready for consumption by the
 optimization engine. Built-in metrics are pulled from the registry created in
 \code{\link[=build_objectives]{build_objectives()}}; custom entries may be appended for experimental goals.
 }
+\examples{
+# Default: sensitivity and specificity at a probability cutoff of 0.5
+names(define_objectives())
+
+# Threshold-free discrimination against panel size
+objectives <- define_objectives(c("auc", "num_features"))
+vapply(objectives, function(objective) objective$direction, character(1))
+
+# A rule-out test: specificity at 95\% sensitivity, worst cohort AUC and size
+rule_out <- define_objectives(
+    c("specificity_at_sensitivity", "min_cohort_auc", "num_features"),
+    params = list(specificity_at_sensitivity = list(target_sensitivity = 0.95))
+)
+names(rule_out)
+}

@@ -27,3 +27,21 @@ Data frame with columns \code{feature}, \code{count}, and \code{proportion}.
 \description{
 Compute biomarker inclusion frequencies across optimisation runs.
 }
+\examples{
+# From plain feature sets
+frequencies <- compute_inclusion_frequencies(
+    list(c("A", "B", "C"), c("A", "C"), c("A", "D"))
+)
+frequencies
+
+# From the Pareto front of an optimisation
+sim <- simulate_expression_data(p = 30, n = 40, k = 2, seed = 1)
+opt <- optimize_panel(
+    sim$x_list, sim$y_list,
+    objectives = define_objectives(c("auc", "num_features")),
+    max_features = 4, feature_transform = "none", regularized = FALSE,
+    algorithm = "NSGA-II", nsga_control = list(popSize = 12, maxiter = 3),
+    seed = 1
+)
+head(compute_inclusion_frequencies(list(opt)))
+}

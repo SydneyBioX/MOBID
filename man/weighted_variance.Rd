@@ -24,3 +24,18 @@ across cohorts from a \code{TransferablePanelResult} object.
 \item \code{weighted_variance(TransferablePanelResult)}: Return weighted variance list.
 
 }}
+\examples{
+sim <- simulate_expression_data(p = 30, n = 120, k = 2, seed = 1)
+opt <- optimize_panel(
+    sim$x_list, sim$y_list,
+    objectives = define_objectives(c("auc", "num_features")),
+    max_features = 3, feature_transform = "none", regularized = FALSE,
+    algorithm = "NSGA-II", nsga_control = list(popSize = 12, maxiter = 3),
+    train_ratio = 0.6, seed = 1
+)
+panel <- fit_panel(opt, solution_id = 1)
+
+# Threshold chosen on the held-out 40\% of each cohort
+calibrated <- calibrate_panel(panel)
+weighted_variance(calibrated)
+}

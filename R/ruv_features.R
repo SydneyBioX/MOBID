@@ -79,6 +79,14 @@ NULL
 #'   label-based counterpart that targets batch-associated genes directly.
 #'
 #' @export
+#' @examples
+#' if (requireNamespace("ruv", quietly = TRUE)) {
+#'     sim <- simulate_expression_data(p = 300, n = 40, k = 3, seed = 1)
+#'     selected <- select_ruv_features(
+#'         sim$x_list[1:2], sim$y_list[1:2], n_features = 10, k = 1
+#'     )
+#'     str(selected, max.level = 1)
+#' }
 select_ruv_features <- function(x_list,
                                 y_list,
                                 n_features = 50L,

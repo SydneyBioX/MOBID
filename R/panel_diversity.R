@@ -71,19 +71,16 @@
 #'   [analyze_feature_stability()]
 #'
 #' @examples
-#' \dontrun{
+#' sim <- simulate_expression_data(p = 30, n = 40, k = 2, seed = 1)
 #' opt <- optimize_panel(
-#'   x = list(Cohort1 = x1, Cohort2 = x2),
-#'   y = list(Cohort1 = y1, Cohort2 = y2),
-#'   objectives = define_objectives(metrics = c("auc", "cohort_auc_gap")),
-#'   feature_pool = ruv_features, max_features = 5,
-#'   feature_transform = "pairwise_ratios", algorithm = "NSGA-III",
-#'   fitness_mode = "within_cohort_val", train_ratio = 0.7, val_ratio = 0.2
+#'     sim$x_list, sim$y_list,
+#'     objectives = define_objectives(c("auc", "num_features")),
+#'     max_features = 4, feature_transform = "none", regularized = FALSE,
+#'     algorithm = "NSGA-II", nsga_control = list(popSize = 12, maxiter = 3),
+#'     seed = 1
 #' )
-#' solutions <- summarize_solutions(opt)
-#' solutions <- compute_diversity(solutions, opt)
-#' solutions[order(-solutions$coexpr_diversity), ]
-#' }
+#' front <- compute_diversity(summarize_solutions(opt), opt, n_modules = 5)
+#' front[, c("solution_id", "n_features", "coexpr_diversity")]
 #'
 #' @importFrom stats cor hclust cutree as.dist var
 #' @export

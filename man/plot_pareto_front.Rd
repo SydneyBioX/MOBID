@@ -22,7 +22,7 @@ plot_pareto_front(
   color_label = NULL,
   connect = FALSE,
   on_error = c("warn", "stop"),
-  regularized = TRUE,
+  regularized = NULL,
   verbose = interactive()
 )
 }
@@ -79,7 +79,8 @@ x-axis metric. Default \code{FALSE}.}
 solution fails evaluation. \code{"warn"} (default) skips the solution with a
 warning; \code{"stop"} raises an error immediately.}
 
-\item{regularized}{Logical; passed to \code{\link[=fit_panel]{fit_panel()}}. Default \code{TRUE}.}
+\item{regularized}{Logical; passed to \code{\link[=fit_panel]{fit_panel()}}. The default \code{NULL}
+uses the model type of the optimisation.}
 
 \item{verbose}{Logical; print progress messages. Default \code{interactive()}.}
 }
@@ -94,11 +95,20 @@ scatter plot. The underlying data frame is accessible via \verb{$data} on the
 returned ggplot object.
 }
 \examples{
-\dontrun{
-opt <- optimize_panel(x_train, y_train, objectives = define_objectives())
-p <- plot_pareto_front(opt, x_test, y_test)
-p          # display plot
-p$data     # access metrics data.frame
+if (requireNamespace("ggplot2", quietly = TRUE)) {
+    sim <- simulate_expression_data(p = 30, n = 40, k = 3, seed = 1)
+    opt <- optimize_panel(
+        sim$x_list[1:2], sim$y_list[1:2],
+        max_features = 4, feature_transform = "none", regularized = FALSE,
+        algorithm = "NSGA-II", nsga_control = list(popSize = 12, maxiter = 3),
+        seed = 1
+    )
+
+    # Every solution refitted and scored on the cohort left out of the search
+    front_plot <- plot_pareto_front(opt, sim$x_list[[3]], sim$y_list[[3]],
+                                    verbose = FALSE)
+    front_plot
+    head(front_plot$data)
 }
 }
 \seealso{

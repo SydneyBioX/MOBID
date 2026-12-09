@@ -60,3 +60,14 @@ where \eqn{\bar{AUC}_j} is the mean within-cohort AUC, \eqn{cohort\_disc_j}
 measures how well feature \eqn{j} separates cohorts (irrespective of
 outcome), and \eqn{sd(AUC_j)} captures cross-cohort variability.
 }
+\examples{
+sim <- simulate_expression_data(p = 300, n = 40, k = 3, seed = 1)
+
+# Rank on two cohorts; keep the third for testing
+selected <- select_discriminative_features(
+    sim$x_list[1:2], sim$y_list[1:2], n_features = 10, min_auc = 0.55
+)
+selected$features
+head(selected$scores)
+selected$per_cohort_auc[1:3, ]
+}

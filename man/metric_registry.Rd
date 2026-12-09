@@ -13,3 +13,13 @@ Named list of metric registrations (\code{fun}, \code{direction}, \code{label}).
 Infrastructure for registering, retrieving, and composing metric functions
 into multi-objective optimization targets.
 }
+\examples{
+registry <- metric_registry()
+
+# Available metrics, their direction and whether they need a cutoff
+data.frame(
+    direction = vapply(registry, `[[`, character(1), "direction"),
+    cutoff_dependent = vapply(registry, `[[`, logical(1), "cutoff_dependent"),
+    label = vapply(registry, `[[`, character(1), "label")
+)
+}

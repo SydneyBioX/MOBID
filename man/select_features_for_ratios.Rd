@@ -49,3 +49,10 @@ features with stable expression across cohorts, supporting ratio-based panel
 design. Stability can be measured via precision-weighted inverse t-statistics,
 coefficient-of-variation penalties, or inverse t-statistic standard errors.
 }
+\examples{
+sim <- simulate_expression_data(p = 300, n = 40, k = 3, seed = 1)
+selected <- select_features_for_ratios(
+    sim$x_list[1:2], sim$y_list[1:2], n_stable = 5, n_informative = 10
+)
+str(selected, max.level = 1)
+}

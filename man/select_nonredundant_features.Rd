@@ -62,6 +62,13 @@ Each step correlates every candidate with the newly added feature only,
 so no features x features matrix is formed and the cost grows linearly
 in \code{n_features}.
 }
+\examples{
+sim <- simulate_expression_data(p = 300, n = 40, k = 3, seed = 1)
+selected <- select_nonredundant_features(
+    sim$x_list[1:2], sim$y_list[1:2], n_features = 10
+)
+str(selected, max.level = 1)
+}
 \seealso{
 \code{\link[=select_de_features]{select_de_features()}}, \code{\link[=select_ruleout_features]{select_ruleout_features()}},
 \code{\link[=compute_diversity]{compute_diversity()}}

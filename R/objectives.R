@@ -21,6 +21,20 @@
 #'   `cutoff_strategy = "fixed"`.
 #' @return Named list of objective descriptors.
 #' @export
+#' @examples
+#' # Default: sensitivity and specificity at a probability cutoff of 0.5
+#' names(define_objectives())
+#'
+#' # Threshold-free discrimination against panel size
+#' objectives <- define_objectives(c("auc", "num_features"))
+#' vapply(objectives, function(objective) objective$direction, character(1))
+#'
+#' # A rule-out test: specificity at 95% sensitivity, worst cohort AUC and size
+#' rule_out <- define_objectives(
+#'     c("specificity_at_sensitivity", "min_cohort_auc", "num_features"),
+#'     params = list(specificity_at_sensitivity = list(target_sensitivity = 0.95))
+#' )
+#' names(rule_out)
 define_objectives <- function(metrics = c("sensitivity", "specificity"),
                               custom = NULL,
                               params = list(),
@@ -82,6 +96,21 @@ define_objectives <- function(metrics = c("sensitivity", "specificity"),
 #' @return A constraint descriptor (list) with elements `label`, `fun`,
 #'   `threshold`, `metric`, and `direction`.
 #' @export
+#' @examples
+#' # Panels must reach an AUC of 0.7 to be feasible
+#' constraint <- min_metric_constraint("auc", threshold = 0.7)
+#' constraint$label
+#'
+#' sim <- simulate_expression_data(p = 30, n = 40, k = 2, seed = 1)
+#' opt <- optimize_panel(
+#'     sim$x_list, sim$y_list,
+#'     objectives = define_objectives(c("auc", "num_features")),
+#'     constraints = list(constraint),
+#'     max_features = 4, feature_transform = "none", regularized = FALSE,
+#'     algorithm = "NSGA-II", nsga_control = list(popSize = 12, maxiter = 3),
+#'     seed = 1
+#' )
+#' range(solutions(opt)$auc)
 min_metric_constraint <- function(metric,
                                   threshold,
                                   params = list(),

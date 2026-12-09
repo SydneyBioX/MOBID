@@ -47,17 +47,31 @@ selection.
 \description{
 Convenience wrapper that combines \code{\link[=find_threshold_for_sensitivity]{find_threshold_for_sensitivity()}} and
 \code{\link[=evaluate_panel]{evaluate_panel()}} to evaluate a panel at the operating point corresponding
-to a target sensitivity level. This is the recommended way to evaluate
-panels optimized with \code{\link[=metric_specificity_at_sensitivity]{metric_specificity_at_sensitivity()}}.
+to a target sensitivity level.
+}
+\details{
+The threshold is chosen on the same samples the metrics are computed on,
+so the result describes how the panel could have performed on these
+samples with the best threshold in hindsight; it is not an estimate of
+performance on new samples. See \code{\link[=find_threshold_for_sensitivity]{find_threshold_for_sensitivity()}} for
+how to choose the threshold on separate data.
 }
 \examples{
-# After optimizing with specificity_at_sensitivity:
-# result <- optimize_panel(x, y, objectives = build_objectives(
-#   metrics = c("specificity_at_sensitivity", "num_features")
-# ))
-#
-# Evaluate at 90\% sensitivity operating point:
-# eval <- evaluate_panel_at_sensitivity(result, x_val, y_val)
+sim <- simulate_expression_data(p = 30, n = 40, k = 3, seed = 1)
+opt <- optimize_panel(
+    sim$x_list[1:2], sim$y_list[1:2],
+    objectives = define_objectives(c("auc", "num_features")),
+    max_features = 4, feature_transform = "none", regularized = FALSE,
+    algorithm = "NSGA-II", nsga_control = list(popSize = 12, maxiter = 3),
+    seed = 1
+)
+panel <- fit_panel(opt, solution_id = 1)
+
+evaluation <- evaluate_panel_at_sensitivity(
+    panel, sim$x_list[[3]], sim$y_list[[3]], target_sensitivity = 0.9
+)
+evaluation$metrics
+evaluation$target_sensitivity_info$threshold
 }
 \seealso{
 \code{\link[=find_threshold_for_sensitivity]{find_threshold_for_sensitivity()}}, \code{\link[=evaluate_panel]{evaluate_panel()}}.

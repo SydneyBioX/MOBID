@@ -2,32 +2,68 @@
 % Please edit documentation in R/simulate_expression_data.R
 \name{simulate_expression_data}
 \alias{simulate_expression_data}
-\title{Simulate gene expression data for biomarker panel testing}
+\title{Simulate multi-cohort expression data}
 \usage{
 simulate_expression_data(
   p = 50L,
   n = 200L,
   k = 4L,
   seed = NULL,
-  shift_scale = 0.6
+  shift_scale = 0.6,
+  n_informative = NULL
 )
 }
 \arguments{
 \item{p}{Number of features (genes).}
 
-\item{n}{Number of samples per dataset.}
+\item{n}{Number of samples per cohort.}
 
-\item{k}{Number of datasets to simulate.}
+\item{k}{Number of cohorts.}
 
-\item{seed}{Optional random seed for reproducibility.}
+\item{seed}{Optional random seed. The caller's random number stream is
+restored afterwards.}
 
-\item{shift_scale}{Magnitude of dataset-specific feature shifts.}
+\item{shift_scale}{Size of the cohort-specific shifts, which affect a
+random 12\% of the features in each cohort.}
+
+\item{n_informative}{Number of features associated with the outcome.
+Defaults to 60, or \code{p} when \code{p} is smaller.}
 }
 \value{
-A list with \code{x_list} (list of matrices), \code{y_list} (list of factors),
-and \code{metadata} (simulation parameters).
+A list with
+\describe{
+\item{x_list}{Named list of \code{k} numeric matrices, samples in rows and
+features in columns.}
+\item{y_list}{Named list of \code{k} factors with levels \code{c("No", "Yes")}.}
+\item{metadata}{List with the simulation settings, including
+\code{informative_genes} (the outcome-associated features) and their
+\code{signal_shift}.}
+}
 }
 \description{
-Simulates log-scale gene expression datasets with distributional shifts.
-Useful for benchmarking panel optimization routines under n << p conditions.
+Simulates log-scale expression matrices for several cohorts that share a
+sparse set of outcome-associated features and differ by cohort-specific
+shifts (batch effects). The data are meant for examples, tests and
+benchmarks in the setting the package targets: many more features than
+samples, and several cohorts.
+}
+\details{
+Every feature has its own mean and standard deviation. Each cohort adds a
+global offset and shifts a random subset of features, so that the cohorts
+are not exchangeable. The outcome is drawn from a logistic model on the
+informative features, which are then shifted by 0.25 in opposite
+directions for the two classes, alternating in sign between features.
+Individual features are therefore weak markers and panels are needed to
+classify well.
+}
+\examples{
+sim <- simulate_expression_data(p = 500, n = 30, k = 3, seed = 1)
+vapply(sim$x_list, dim, integer(2))
+lapply(sim$y_list, table)
+head(sim$metadata$informative_genes)
+
+# Fewer, hence harder to find, informative features
+sparse <- simulate_expression_data(p = 500, n = 30, k = 3, seed = 1,
+                                   n_informative = 10)
+length(sparse$metadata$informative_genes)
 }

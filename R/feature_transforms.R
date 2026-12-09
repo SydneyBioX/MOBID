@@ -87,13 +87,19 @@ pairwise_col_diff <- function(x) {
 #' @examples
 #' # Register a custom centering transform
 #' register_feature_transform(
-#'   "center",
-#'   function(x) scale(x, center = TRUE, scale = FALSE),
-#'   "Center each feature (subtract column means)"
+#'     "center",
+#'     function(x) scale(x, center = TRUE, scale = FALSE),
+#'     "Center each feature (subtract column means)",
+#'     overwrite = TRUE
 #' )
 #'
-#' # List all registered transforms
-#' feature_transform_registry()
+#' # Names of the registered transforms
+#' names(feature_transform_registry())
+#'
+#' centred <- feature_transform_registry()$center$fun(
+#'     matrix(1:6, 3, 2, dimnames = list(NULL, c("a", "b")))
+#' )
+#' colMeans(centred)
 #'
 #' @seealso [feature_transform_registry()], [optimize_panel()]
 #' @export
@@ -228,14 +234,6 @@ transform_pairwise_log_ratios <- function(x) {
 #'   attribute specifying which column to use as the reference.
 #' @return Matrix with (p - 1) columns, one for each non-reference feature.
 #'   Column names follow the pattern "Feature--Reference".
-#'
-#' @examples
-#' \dontrun{
-#' x <- matrix(rnorm(30), nrow = 10, ncol = 3)
-#' colnames(x) <- c("GeneA", "GeneB", "Housekeeping")
-#' attr(x, "reference_feature") <- "Housekeeping"
-#' result <- transform_reference_norm(x)
-#' }
 #'
 #' @noRd
 transform_reference_norm <- function(x) {

@@ -32,8 +32,9 @@ result <- optimize_panel(
   sim$x_list, sim$y_list,
   objectives = define_objectives(c("auc", "num_features")),
   feature_pool = pool, feature_transform = "none", max_features = 3,
-  algorithm = "NSGA-II", nsga_control = list(popSize = 8, maxiter = 2)
+  algorithm = "NSGA-II", nsga_control = list(popSize = 12, maxiter = 2),
+  seed = 1
 )
 result
-fit_panel(result)
+fit_panel(result, solution_id = 1)
 }

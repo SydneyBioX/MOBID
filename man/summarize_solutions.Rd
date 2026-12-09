@@ -29,10 +29,15 @@ Returns a wide-format data frame with one row per Pareto solution,
 showing all objective values and feature count for easy inspection.
 }
 \examples{
-\dontrun{
-opt <- optimize_panel(x, y, objectives = define_objectives())
+sim <- simulate_expression_data(p = 30, n = 40, k = 2, seed = 1)
+opt <- optimize_panel(
+    sim$x_list, sim$y_list,
+    objectives = define_objectives(c("auc", "num_features")),
+    max_features = 4, feature_transform = "none", regularized = FALSE,
+    algorithm = "NSGA-II", nsga_control = list(popSize = 12, maxiter = 3),
+    seed = 1
+)
 summarize_solutions(opt)
-}
 }
 \seealso{
 \code{\link[=optimize_panel]{optimize_panel()}}, \code{\link[=fit_panel]{fit_panel()}}, \code{\link[=get_solution_features]{get_solution_features()}}

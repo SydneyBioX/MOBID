@@ -22,6 +22,18 @@
 #'   `generation`, `individual`, `rank`, `is_pareto`, and one column per
 #'   objective (in user-facing direction). See [nsga_history()].
 #' @export
+#' @examples
+#' sim <- simulate_expression_data(p = 30, n = 40, k = 2, seed = 1)
+#' opt <- optimize_panel(
+#'     sim$x_list, sim$y_list,
+#'     objectives = define_objectives(c("auc", "num_features")),
+#'     max_features = 4, feature_transform = "none", regularized = FALSE,
+#'     algorithm = "NSGA-II", nsga_control = list(popSize = 12, maxiter = 3),
+#'     seed = 1
+#' )
+#' opt
+#' n_solutions(opt)
+#' summarize_solutions(opt)
 setClass(
   "OptimizationResult",
   slots = c(
@@ -44,6 +56,18 @@ setClass(
 #' @param object An `OptimizationResult`.
 #' @return Data frame with one row per solution containing features and metrics.
 #' @export
+#' @examples
+#' sim <- simulate_expression_data(p = 30, n = 40, k = 2, seed = 1)
+#' opt <- optimize_panel(
+#'     sim$x_list, sim$y_list,
+#'     objectives = define_objectives(c("auc", "num_features")),
+#'     max_features = 4, feature_transform = "none", regularized = FALSE,
+#'     algorithm = "NSGA-II", nsga_control = list(popSize = 12, maxiter = 3),
+#'     seed = 1
+#' )
+#' front <- solutions(opt)
+#' front[, c("solution_id", "auc", "num_features")]
+#' front$base_features[[1]]
 setGeneric("solutions", function(object) standardGeneric("solutions"))
 
 #' @describeIn solutions Return the solutions data frame.
@@ -63,6 +87,16 @@ setMethod(
 #' @param object An `OptimizationResult`.
 #' @return Integer count of solutions.
 #' @export
+#' @examples
+#' sim <- simulate_expression_data(p = 30, n = 40, k = 2, seed = 1)
+#' opt <- optimize_panel(
+#'     sim$x_list, sim$y_list,
+#'     objectives = define_objectives(c("auc", "num_features")),
+#'     max_features = 4, feature_transform = "none", regularized = FALSE,
+#'     algorithm = "NSGA-II", nsga_control = list(popSize = 12, maxiter = 3),
+#'     seed = 1
+#' )
+#' n_solutions(opt)
 setGeneric("n_solutions", function(object) standardGeneric("n_solutions"))
 
 #' @describeIn n_solutions Return the number of solutions.
@@ -83,6 +117,19 @@ setMethod(
 #' @param solution_id Integer ID of the solution (1-based).
 #' @return Character vector of feature names in the solution.
 #' @export
+#' @examples
+#' sim <- simulate_expression_data(p = 20, n = 40, k = 2, seed = 1)
+#' opt <- optimize_panel(
+#'     sim$x_list, sim$y_list,
+#'     objectives = define_objectives(c("auc", "num_features")),
+#'     max_features = 4, regularized = FALSE, algorithm = "NSGA-II",
+#'     nsga_control = list(popSize = 12, maxiter = 3), seed = 1
+#' )
+#'
+#' # The features to measure ...
+#' get_solution_base_features(opt, 1)
+#' # ... and the pairwise differences the model is fitted on
+#' get_solution_features(opt, 1)
 setGeneric("get_solution_features", function(object, solution_id)
   standardGeneric("get_solution_features"))
 
@@ -110,6 +157,19 @@ setMethod(
 #' @param solution_id Integer ID of the solution (1-based).
 #' @return Character vector of base feature names in the solution.
 #' @export
+#' @examples
+#' sim <- simulate_expression_data(p = 20, n = 40, k = 2, seed = 1)
+#' opt <- optimize_panel(
+#'     sim$x_list, sim$y_list,
+#'     objectives = define_objectives(c("auc", "num_features")),
+#'     max_features = 4, regularized = FALSE, algorithm = "NSGA-II",
+#'     nsga_control = list(popSize = 12, maxiter = 3), seed = 1
+#' )
+#'
+#' # The features to measure ...
+#' get_solution_base_features(opt, 1)
+#' # ... and the pairwise differences the model is fitted on
+#' get_solution_features(opt, 1)
 setGeneric("get_solution_base_features", function(object, solution_id)
   standardGeneric("get_solution_base_features"))
 
@@ -144,6 +204,20 @@ setMethod(
 #'   the base feature names selected for each individual). Returns an empty
 #'   data frame if no history was recorded.
 #' @export
+#' @examples
+#' sim <- simulate_expression_data(p = 30, n = 40, k = 2, seed = 1)
+#' opt <- optimize_panel(
+#'     sim$x_list, sim$y_list,
+#'     objectives = define_objectives(c("auc", "num_features")),
+#'     max_features = 4, feature_transform = "none", regularized = FALSE,
+#'     algorithm = "NSGA-II", nsga_control = list(popSize = 12, maxiter = 3),
+#'     record_history = TRUE, seed = 1
+#' )
+#' history <- nsga_history(opt)
+#' head(history[, c("generation", "rank", "is_pareto", "auc", "n_features")])
+#'
+#' # Size of the non-dominated set in each generation
+#' table(history$generation[history$is_pareto])
 setGeneric("nsga_history", function(object) standardGeneric("nsga_history"))
 
 #' @describeIn nsga_history Return the per-generation NSGA history data frame.
@@ -178,6 +252,19 @@ setMethod(
 #' @slot model Fitted model object (e.g., glm or cv.glmnet) trained on the
 #'   transformed features.
 #' @export
+#' @examples
+#' sim <- simulate_expression_data(p = 30, n = 40, k = 2, seed = 1)
+#' opt <- optimize_panel(
+#'     sim$x_list, sim$y_list,
+#'     objectives = define_objectives(c("auc", "num_features")),
+#'     max_features = 4, feature_transform = "none", regularized = FALSE,
+#'     algorithm = "NSGA-II", nsga_control = list(popSize = 12, maxiter = 3),
+#'     seed = 1
+#' )
+#' panel <- fit_panel(opt, solution_id = 1)
+#' panel
+#' panel_base_features(panel)
+#' panel_metrics(panel)
 setClass(
   "BiomarkerPanelResult",
   slots = c(
@@ -200,6 +287,17 @@ setClass(
 #' @param object A `BiomarkerPanelResult`.
 #' @return Character vector of base feature names.
 #' @export
+#' @examples
+#' sim <- simulate_expression_data(p = 30, n = 40, k = 2, seed = 1)
+#' opt <- optimize_panel(
+#'     sim$x_list, sim$y_list,
+#'     objectives = define_objectives(c("auc", "num_features")),
+#'     max_features = 4, feature_transform = "none", regularized = FALSE,
+#'     algorithm = "NSGA-II", nsga_control = list(popSize = 12, maxiter = 3),
+#'     seed = 1
+#' )
+#' panel <- fit_panel(opt, solution_id = 1)
+#' panel_base_features(panel)
 setGeneric("panel_base_features", function(object) standardGeneric("panel_base_features"))
 
 #' @describeIn panel_base_features Return the base feature names.
@@ -220,6 +318,19 @@ setMethod(
 #' @param object A `BiomarkerPanelResult`.
 #' @return Character vector of transformed feature names.
 #' @export
+#' @examples
+#' sim <- simulate_expression_data(p = 20, n = 40, k = 2, seed = 1)
+#' opt <- optimize_panel(
+#'     sim$x_list, sim$y_list,
+#'     objectives = define_objectives(c("auc", "num_features")),
+#'     max_features = 4, regularized = FALSE, algorithm = "NSGA-II",
+#'     nsga_control = list(popSize = 12, maxiter = 3), seed = 1
+#' )
+#' panel <- fit_panel(opt, solution_id = 1)
+#'
+#' # Model terms (pairwise differences) and the features they are built from
+#' panel_features(panel)
+#' panel_base_features(panel)
 setGeneric("panel_features", function(object) standardGeneric("panel_features"))
 
 #' @describeIn panel_features Return the transformed feature names.
@@ -239,6 +350,19 @@ setMethod(
 #' @param object A `BiomarkerPanelResult`.
 #' @return Named numeric vector of metrics.
 #' @export
+#' @examples
+#' sim <- simulate_expression_data(p = 30, n = 40, k = 2, seed = 1)
+#' opt <- optimize_panel(
+#'     sim$x_list, sim$y_list,
+#'     objectives = define_objectives(c("auc", "num_features")),
+#'     max_features = 4, feature_transform = "none", regularized = FALSE,
+#'     algorithm = "NSGA-II", nsga_control = list(popSize = 12, maxiter = 3),
+#'     seed = 1
+#' )
+#' panel <- fit_panel(opt, solution_id = 1)
+#'
+#' # Objective values of this panel as estimated during the search
+#' panel_metrics(panel)
 setGeneric("panel_metrics", function(object) standardGeneric("panel_metrics"))
 
 #' @describeIn panel_metrics Return the named metrics vector.
@@ -258,6 +382,19 @@ setMethod(
 #' @param object A `BiomarkerPanelResult`.
 #' @return The fitted model object (e.g., glm).
 #' @export
+#' @examples
+#' sim <- simulate_expression_data(p = 30, n = 40, k = 2, seed = 1)
+#' opt <- optimize_panel(
+#'     sim$x_list, sim$y_list,
+#'     objectives = define_objectives(c("auc", "num_features")),
+#'     max_features = 4, feature_transform = "none", regularized = FALSE,
+#'     algorithm = "NSGA-II", nsga_control = list(popSize = 12, maxiter = 3),
+#'     seed = 1
+#' )
+#' panel <- fit_panel(opt, solution_id = 1)
+#' model <- panel_model(panel)
+#' class(model)
+#' coef(model)
 setGeneric("panel_model", function(object) standardGeneric("panel_model"))
 
 #' @describeIn panel_model Return the fitted model.
@@ -285,6 +422,21 @@ setMethod(
 #'   (sample-size weighted across cohorts).
 #' @slot partition_info List containing partition sizes and ratios.
 #' @export
+#' @examples
+#' sim <- simulate_expression_data(p = 30, n = 120, k = 2, seed = 1)
+#' opt <- optimize_panel(
+#'     sim$x_list, sim$y_list,
+#'     objectives = define_objectives(c("auc", "num_features")),
+#'     max_features = 3, feature_transform = "none", regularized = FALSE,
+#'     algorithm = "NSGA-II", nsga_control = list(popSize = 12, maxiter = 3),
+#'     train_ratio = 0.6, seed = 1
+#' )
+#' panel <- fit_panel(opt, solution_id = 1)
+#'
+#' # Threshold chosen on the held-out 40% of each cohort
+#' calibrated <- calibrate_panel(panel)
+#' calibrated
+#' np_threshold(calibrated)
 setClass(
   "TransferablePanelResult",
   contains = "BiomarkerPanelResult",
@@ -306,6 +458,20 @@ setClass(
 #' @param object A `TransferablePanelResult`.
 #' @return Numeric threshold value.
 #' @export
+#' @examples
+#' sim <- simulate_expression_data(p = 30, n = 120, k = 2, seed = 1)
+#' opt <- optimize_panel(
+#'     sim$x_list, sim$y_list,
+#'     objectives = define_objectives(c("auc", "num_features")),
+#'     max_features = 3, feature_transform = "none", regularized = FALSE,
+#'     algorithm = "NSGA-II", nsga_control = list(popSize = 12, maxiter = 3),
+#'     train_ratio = 0.6, seed = 1
+#' )
+#' panel <- fit_panel(opt, solution_id = 1)
+#'
+#' # Threshold chosen on the held-out 40% of each cohort
+#' calibrated <- calibrate_panel(panel)
+#' np_threshold(calibrated)
 setGeneric("np_threshold", function(object) standardGeneric("np_threshold"))
 
 #' @describeIn np_threshold Return the NP threshold.
@@ -325,6 +491,20 @@ setMethod(
 #' @param object A `TransferablePanelResult`.
 #' @return Data frame with cohort, n, n_yes, n_no, sensitivity, specificity.
 #' @export
+#' @examples
+#' sim <- simulate_expression_data(p = 30, n = 120, k = 2, seed = 1)
+#' opt <- optimize_panel(
+#'     sim$x_list, sim$y_list,
+#'     objectives = define_objectives(c("auc", "num_features")),
+#'     max_features = 3, feature_transform = "none", regularized = FALSE,
+#'     algorithm = "NSGA-II", nsga_control = list(popSize = 12, maxiter = 3),
+#'     train_ratio = 0.6, seed = 1
+#' )
+#' panel <- fit_panel(opt, solution_id = 1)
+#'
+#' # Threshold chosen on the held-out 40% of each cohort
+#' calibrated <- calibrate_panel(panel)
+#' per_cohort_metrics(calibrated)
 setGeneric("per_cohort_metrics", function(object) standardGeneric("per_cohort_metrics"))
 
 #' @describeIn per_cohort_metrics Return per-cohort performance data frame.
@@ -346,6 +526,20 @@ setMethod(
 #' @param object A `TransferablePanelResult`.
 #' @return List with `sensitivity` and `specificity` variance values.
 #' @export
+#' @examples
+#' sim <- simulate_expression_data(p = 30, n = 120, k = 2, seed = 1)
+#' opt <- optimize_panel(
+#'     sim$x_list, sim$y_list,
+#'     objectives = define_objectives(c("auc", "num_features")),
+#'     max_features = 3, feature_transform = "none", regularized = FALSE,
+#'     algorithm = "NSGA-II", nsga_control = list(popSize = 12, maxiter = 3),
+#'     train_ratio = 0.6, seed = 1
+#' )
+#' panel <- fit_panel(opt, solution_id = 1)
+#'
+#' # Threshold chosen on the held-out 40% of each cohort
+#' calibrated <- calibrate_panel(panel)
+#' weighted_variance(calibrated)
 setGeneric("weighted_variance", function(object) standardGeneric("weighted_variance"))
 
 #' @describeIn weighted_variance Return weighted variance list.
@@ -503,10 +697,11 @@ setMethod("control_parameters", "OptimizationResult", function(object) {
 #'   sim$x_list, sim$y_list,
 #'   objectives = define_objectives(c("auc", "num_features")),
 #'   feature_pool = pool, feature_transform = "none", max_features = 3,
-#'   algorithm = "NSGA-II", nsga_control = list(popSize = 8, maxiter = 2)
+#'   algorithm = "NSGA-II", nsga_control = list(popSize = 12, maxiter = 2),
+#'   seed = 1
 #' )
 #' result
-#' fit_panel(result)
+#' fit_panel(result, solution_id = 1)
 NULL
 
 #' @rdname show-methods

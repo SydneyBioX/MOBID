@@ -44,27 +44,20 @@ NULL
 #' filtering.
 #'
 #' @examples
-#' \dontrun{
-#' # First select denominators
-#' denom_result <- select_batch_associated_features(x, cohort, y)
+#' sim <- simulate_expression_data(p = 100, n = 30, k = 3, seed = 1)
+#' x <- do.call(rbind, sim$x_list)
+#' cohort <- rep(names(sim$x_list), vapply(sim$x_list, nrow, integer(1)))
+#' y <- unlist(sim$y_list, use.names = FALSE)
 #'
-#' # Get signal genes (e.g., from DE analysis)
-#' numerators <- select_de_features(
-#'   x_list = list(x1, x2),
-#'   y_list = list(y1, y2),
-#'   n_features = 30
-#' )
+#' # Signal features as numerators, batch-associated features as denominators
+#' numerators <- select_de_features(sim$x_list, sim$y_list, n_features = 4)
+#' denominators <- select_batch_associated_features(
+#'     x, cohort, y, n_features = 3, n_pcs = 10
+#' )$features
 #'
-#' # Construct ratio features
-#' x_ratios <- construct_dual_stream_ratios(
-#'   x = x,
-#'   numerators = numerators,
-#'   denominators = denom_result$features
-#' )
-#'
-#' # Use ratios for optimization
-#' result <- optimize_panel(x_ratios, y, ...)
-#' }
+#' ratios <- construct_dual_stream_ratios(x, numerators, denominators)
+#' dim(ratios)
+#' head(colnames(ratios))
 #'
 #' @seealso [select_batch_associated_features()] for selecting batch-proxy genes,
 #'   [select_de_features()] for selecting signal genes,

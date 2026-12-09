@@ -279,8 +279,9 @@ NULL
 #'
 #' @param optimization_result An `OptimizationResult` from [optimize_panel()].
 #' @param solution_id Integer specifying which Pareto solution to use. If
-#'   `NULL` (default), automatically selects the solution with the best
-#'   value on the first objective.
+#'   `NULL` (default), the most balanced solution is used: every objective
+#'   is rescaled to `[0, 1]` over the front and the solution whose worst
+#'   objective is best is taken. A message names the solution chosen.
 #' @param features Character vector of features to use. If provided, overrides
 #'   the features from `solution_id`. Must be a subset of the feature pool.
 #' @param x Optional training feature matrix. If `NULL`, uses the stored
@@ -289,50 +290,67 @@ NULL
 #'   response from the optimization result.
 #' @param cohort Optional cohort factor. If `NULL`, uses the stored cohort
 #'   from the optimization result.
-#' @param regularized Logical; if `TRUE` (default), use regularized regression
-#'   (elastic net via glmnet). If `FALSE`, use standard logistic regression.
-#' @param regularized_alpha Elastic net mixing parameter when `regularized = TRUE`.
-#'   `alpha = 1` is lasso, `alpha = 0` is ridge. Default is 0.5 (elastic net).
-#' @param cv Logical; if `TRUE`, use cross-validation when fitting the final
-#'   model (only applies when `regularized = FALSE`). Default is `FALSE`.
+#' @param regularized Logical; `TRUE` fits an elastic net with glmnet,
+#'   `FALSE` an unpenalised logistic regression. The default `NULL` uses the
+#'   model type the candidates were scored with in [optimize_panel()], so
+#'   that the fitted panel is the model the front's metrics refer to.
+#' @param regularized_alpha Elastic net mixing parameter when the model is
+#'   regularized (`1` is lasso, `0` is ridge). The default `NULL` uses the
+#'   value from [optimize_panel()].
+#' @param cv Logical; if `TRUE`, the coefficients of the unpenalised model
+#'   are averaged over cross-validation folds. Ignored, with a warning, for
+#'   a regularized model, whose penalty is already chosen by
+#'   cross-validation. Default is `FALSE`.
 #' @param cv_folds Number of cross-validation folds when `cv = TRUE`.
 #'   Default is 5.
 #' @return A `BiomarkerPanelResult` with the fitted model.
 #' @export
 #' @seealso [optimize_panel()], [evaluate_panel()]
 #' @examples
-#' \dontrun{
-#' # Run optimization
-#' opt <- optimize_panel(x, y, objectives = define_objectives())
-#'
-#' # Inspect solutions
+#' sim <- simulate_expression_data(p = 30, n = 40, k = 2, seed = 1)
+#' opt <- optimize_panel(
+#'     sim$x_list, sim$y_list,
+#'     objectives = define_objectives(c("auc", "num_features")),
+#'     max_features = 4, feature_transform = "none", regularized = FALSE,
+#'     algorithm = "NSGA-II", nsga_control = list(popSize = 12, maxiter = 3),
+#'     seed = 1
+#' )
 #' summarize_solutions(opt)
 #'
-#' # Fit model on best solution (auto-selected)
+#' # A chosen solution
+#' panel <- fit_panel(opt, solution_id = 1)
+#' panel
+#'
+#' # Without `solution_id` the most balanced solution of the front is used
 #' panel <- fit_panel(opt)
-#'
-#' # Or specify a particular solution
-#' panel <- fit_panel(opt, solution_id = 3)
-#'
-#' # Evaluate on held-out data
-#' evaluate_panel(panel, x_test, y_test)
-#' }
+#' coef(panel_model(panel))
 fit_panel <- function(optimization_result,
                       solution_id = NULL,
                       features = NULL,
                       x = NULL,
                       y = NULL,
                       cohort = NULL,
-                      regularized = TRUE,
-                      regularized_alpha = 0.5,
+                      regularized = NULL,
+                      regularized_alpha = NULL,
                       cv = FALSE,
                       cv_folds = 5L) {
 
-  .validate_probability(regularized_alpha, "regularized_alpha", bounds = "closed")
   .validate_positive_integer(cv_folds, "cv_folds", min = 2L)
 
   sol <- .resolve_panel_solution(optimization_result, solution_id, features,
                                  x, y, cohort)
+  search_control <- optimization_result@control
+  if (is.null(regularized)) {
+    regularized <- isTRUE(search_control$regularized %||% TRUE)
+  }
+  if (is.null(regularized_alpha)) {
+    regularized_alpha <- search_control$regularized_alpha %||% 0.5
+  }
+  .validate_probability(regularized_alpha, "regularized_alpha", bounds = "closed")
+  if (isTRUE(cv) && regularized) {
+    warning("`cv = TRUE` is ignored for a regularized model: its penalty is ",
+            "already chosen by cross-validation.", call. = FALSE)
+  }
   selected_base_features <- sol$base_features
   selected_features <- sol$features
   selected_solution_id <- sol$solution_id

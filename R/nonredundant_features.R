@@ -50,6 +50,12 @@ NULL
 #' @seealso [select_de_features()], [select_ruleout_features()],
 #'   [compute_diversity()]
 #' @export
+#' @examples
+#' sim <- simulate_expression_data(p = 300, n = 40, k = 3, seed = 1)
+#' selected <- select_nonredundant_features(
+#'     sim$x_list[1:2], sim$y_list[1:2], n_features = 10
+#' )
+#' str(selected, max.level = 1)
 select_nonredundant_features <- function(x_list,
                                          y_list,
                                          n_features = 50L,

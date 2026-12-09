@@ -19,8 +19,8 @@ NULL
 #'
 #' @param optimization_result An `OptimizationResult` from [optimize_panel()].
 #' @param solution_id Integer specifying which Pareto solution to use. If
-#'   `NULL` (default), automatically selects the solution with the best
-#'   value on the first objective.
+#'   `NULL` (default), the most balanced solution of the front is used, as
+#'   in [fit_panel()].
 #' @param features Character vector of features to use. If provided, overrides
 #'   the features from `solution_id`. Must be a subset of the feature pool.
 #' @param x Optional training feature matrix. If `NULL`, uses the stored
@@ -40,7 +40,8 @@ NULL
 #'   The error rate is guaranteed to be at most alpha with probability 1-delta.
 #' @param method NP classification method passed to [nproc::npc()]. One of:
 #'   "penlog" (penalized logistic, default), "logistic", "svm", "lda", "slda",
-#'   "nb", "nnb", "ada", "tree", "randomforest".
+#'   "nb", "nnb", "ada", "tree", "randomforest". A panel with a single model
+#'   term cannot be penalised and is fitted with "logistic" instead.
 #' @param split Number of random train/test splits for threshold estimation (default 1).
 #' @param split.ratio Proportion of data used for training in each split (default 0.5).
 #' @param n.cores Number of cores for parallel processing (default 1).
@@ -49,25 +50,21 @@ NULL
 #' @export
 #' @seealso [optimize_panel()], [fit_panel()], [evaluate_panel()]
 #' @examples
-#' \dontrun{
-#' # Run optimization targeting the high-sensitivity region
-#' opt <- optimize_panel(
-#'   x, y,
-#'   objectives = define_objectives(
-#'     metrics = c("pauc", "num_features"),
-#'     params = list(pauc = list(sens_floor = 0.90))
-#'   ),
-#'   constraints = list(min_metric_constraint("sensitivity", 0.90))
-#' )
+#' if (requireNamespace("nproc", quietly = TRUE)) {
+#'     sim <- simulate_expression_data(p = 30, n = 100, k = 2, seed = 1)
+#'     opt <- optimize_panel(
+#'         sim$x_list, sim$y_list,
+#'         objectives = define_objectives(c("auc", "num_features")),
+#'         max_features = 3, feature_transform = "none", regularized = FALSE,
+#'         algorithm = "NSGA-II", nsga_control = list(popSize = 12, maxiter = 3),
+#'         seed = 1
+#'     )
 #'
-#' # Fit NP classifier for rule-out test (control FNR to achieve high sensitivity)
-#' panel <- fit_np_panel(opt, minimize_FPR = FALSE, alpha = 0.05)
-#'
-#' # This guarantees sensitivity >= 95% with high probability
-#' per_cohort_metrics(panel)
-#'
-#' # Evaluate on held-out data
-#' evaluate_panel(panel, x_test, y_test)
+#'     # Rule-out test: bound the false negative rate at 20%
+#'     np_panel <- fit_np_panel(opt, solution_id = 1, minimize_FPR = FALSE,
+#'                              alpha = 0.2, delta = 0.1)
+#'     np_threshold(np_panel)
+#'     per_cohort_metrics(np_panel)
 #' }
 fit_np_panel <- function(optimization_result,
                          solution_id = NULL,
@@ -102,6 +99,12 @@ fit_np_panel <- function(optimization_result,
   label_info <- .prepare_np_labels(truth, minimize_FPR)
   y_nproc <- label_info$y_nproc
   labels_flipped <- label_info$labels_flipped
+
+  if (identical(method, "penlog") && ncol(x_selected) < 2L) {
+    message("A single model term cannot be penalised; ",
+            "using method = \"logistic\".")
+    method <- "logistic"
+  }
 
   # Fit NP classifier
   np_model <- tryCatch(

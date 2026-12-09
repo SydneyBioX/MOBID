@@ -32,9 +32,19 @@ Creates a bar chart showing how often each feature appears across
 Pareto-optimal solutions, highlighting highly stable features.
 }
 \examples{
-# stability <- analyze_feature_stability(panel_result)
-# plot_feature_stability(stability)
-# plot_feature_stability(stability, top_n = 10, highlight_threshold = 0.7)
+if (requireNamespace("ggplot2", quietly = TRUE)) {
+    sim <- simulate_expression_data(p = 30, n = 40, k = 2, seed = 1)
+    opt <- optimize_panel(
+        sim$x_list, sim$y_list,
+        objectives = define_objectives(c("auc", "num_features")),
+        max_features = 4, feature_transform = "none", regularized = FALSE,
+        algorithm = "NSGA-II", nsga_control = list(popSize = 12, maxiter = 3),
+        seed = 1
+    )
+    stability <- analyze_feature_stability(opt,
+                                           feature_type = "base_features")
+    plot_feature_stability(stability, top_n = 10)
+}
 }
 \seealso{
 \code{\link[=analyze_feature_stability]{analyze_feature_stability()}}

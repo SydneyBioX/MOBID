@@ -25,3 +25,17 @@ Extract the feature set for a specific Pareto solution.
 \item \code{get_solution_features(object = OptimizationResult, solution_id = numeric)}: Return features for the specified solution.
 
 }}
+\examples{
+sim <- simulate_expression_data(p = 20, n = 40, k = 2, seed = 1)
+opt <- optimize_panel(
+    sim$x_list, sim$y_list,
+    objectives = define_objectives(c("auc", "num_features")),
+    max_features = 4, regularized = FALSE, algorithm = "NSGA-II",
+    nsga_control = list(popSize = 12, maxiter = 3), seed = 1
+)
+
+# The features to measure ...
+get_solution_base_features(opt, 1)
+# ... and the pairwise differences the model is fitted on
+get_solution_features(opt, 1)
+}

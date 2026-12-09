@@ -23,3 +23,16 @@ Retrieve the Pareto-optimal solutions from an \code{OptimizationResult} object.
 \item \code{solutions(OptimizationResult)}: Return the solutions data frame.
 
 }}
+\examples{
+sim <- simulate_expression_data(p = 30, n = 40, k = 2, seed = 1)
+opt <- optimize_panel(
+    sim$x_list, sim$y_list,
+    objectives = define_objectives(c("auc", "num_features")),
+    max_features = 4, feature_transform = "none", regularized = FALSE,
+    algorithm = "NSGA-II", nsga_control = list(popSize = 12, maxiter = 3),
+    seed = 1
+)
+front <- solutions(opt)
+front[, c("solution_id", "auc", "num_features")]
+front$base_features[[1]]
+}

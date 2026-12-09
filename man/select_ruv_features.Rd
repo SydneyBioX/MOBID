@@ -101,6 +101,15 @@ t-statistic). The alpha_norm axis measures each feature's total loading on
 the estimated unwanted factors (L2 norm across k factors). Features with
 high discrimination and low alpha_norm are prioritised.
 }
+\examples{
+if (requireNamespace("ruv", quietly = TRUE)) {
+    sim <- simulate_expression_data(p = 300, n = 40, k = 3, seed = 1)
+    selected <- select_ruv_features(
+        sim$x_list[1:2], sim$y_list[1:2], n_features = 10, k = 1
+    )
+    str(selected, max.level = 1)
+}
+}
 \seealso{
 \code{\link[=select_transferable_features]{select_transferable_features()}}, \code{\link[=select_discriminative_features]{select_discriminative_features()}},
 \code{\link[=select_de_features]{select_de_features()}}, \code{\link[=select_batch_associated_features]{select_batch_associated_features()}} for the

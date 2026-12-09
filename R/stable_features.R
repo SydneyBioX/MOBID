@@ -32,6 +32,12 @@ NULL
 #' @return A list with elements `stable` and `informative`, each containing a
 #'   character vector of feature identifiers.
 #' @export
+#' @examples
+#' sim <- simulate_expression_data(p = 300, n = 40, k = 3, seed = 1)
+#' selected <- select_features_for_ratios(
+#'     sim$x_list[1:2], sim$y_list[1:2], n_stable = 5, n_informative = 10
+#' )
+#' str(selected, max.level = 1)
 select_features_for_ratios <- function(x_list,
                                        y_list,
                                        contrast = NULL,

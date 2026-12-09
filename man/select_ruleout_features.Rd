@@ -66,6 +66,14 @@ than needed. Missing values are ignored when locating thresholds and
 computing specificities. Every cohort must contain at least one case and
 one control.
 }
+\examples{
+sim <- simulate_expression_data(p = 300, n = 40, k = 3, seed = 1)
+selected <- select_ruleout_features(
+    sim$x_list[1:2], sim$y_list[1:2], n_features = 10,
+    target_sensitivity = 0.9
+)
+str(selected, max.level = 1)
+}
 \seealso{
 \code{\link[=select_de_features]{select_de_features()}}, \code{\link[=select_discriminative_features]{select_discriminative_features()}},
 \code{\link[=metric_specificity_at_sensitivity]{metric_specificity_at_sensitivity()}}

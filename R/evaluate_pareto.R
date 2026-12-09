@@ -36,7 +36,8 @@
 #' @param on_error One of `"warn"` or `"stop"`. Controls behaviour when a
 #'   solution fails evaluation. `"warn"` (default) skips the solution with a
 #'   warning; `"stop"` raises an error immediately.
-#' @param regularized Logical; passed to [fit_panel()]. Default `TRUE`.
+#' @param regularized Logical; passed to [fit_panel()]. The default `NULL`
+#'   uses the model type of the optimisation.
 #' @param verbose Logical; print progress messages. Default `interactive()`.
 #' @return A data frame with one row per successfully evaluated solution and
 #'   columns `solution_id`, `n_features`, `n_base_features`, `sensitivity`,
@@ -48,17 +49,25 @@
 #' @seealso [optimize_panel()], [fit_panel()], [evaluate_panel()],
 #'   [plot_pareto_front()]
 #' @examples
-#' \dontrun{
-#' opt <- optimize_panel(x_train, y_train, objectives = define_objectives())
-#' evaluate_pareto_solutions(opt, x_test, y_test)
-#' }
+#' sim <- simulate_expression_data(p = 30, n = 40, k = 3, seed = 1)
+#' opt <- optimize_panel(
+#'     sim$x_list[1:2], sim$y_list[1:2],
+#'     objectives = define_objectives(c("auc", "num_features")),
+#'     max_features = 4, feature_transform = "none", regularized = FALSE,
+#'     algorithm = "NSGA-II", nsga_control = list(popSize = 12, maxiter = 3),
+#'     seed = 1
+#' )
+#'
+#' # Refit every solution and score it on the cohort left out of the search
+#' evaluate_pareto_solutions(opt, sim$x_list[[3]], sim$y_list[[3]],
+#'                           verbose = FALSE)
 evaluate_pareto_solutions <- function(optimization_result,
                                       x = NULL,
                                       y = NULL,
                                       cohort = NULL,
                                       objectives = NULL,
                                       on_error = c("warn", "stop"),
-                                      regularized = TRUE,
+                                      regularized = NULL,
                                       verbose = interactive()) {
   if (!inherits(optimization_result, "OptimizationResult")) {
     stop("`optimization_result` must be an OptimizationResult.", call. = FALSE)

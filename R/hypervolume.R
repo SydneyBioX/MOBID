@@ -28,6 +28,21 @@ NULL
 #'   user-facing direction).
 #' @seealso [hypervolume_history()] for HV trajectory across NSGA generations.
 #' @export
+#' @examples
+#' sim <- simulate_expression_data(p = 30, n = 40, k = 2, seed = 1)
+#' opt <- optimize_panel(
+#'     sim$x_list, sim$y_list,
+#'     objectives = define_objectives(c("auc", "num_features")),
+#'     max_features = 4, feature_transform = "none", regularized = FALSE,
+#'     algorithm = "NSGA-II", nsga_control = list(popSize = 12, maxiter = 3),
+#'     record_history = TRUE, seed = 1
+#' )
+#' if (requireNamespace("emoa", quietly = TRUE)) {
+#'     hypervolume(opt)
+#'
+#'     # A fixed reference point makes values comparable between runs
+#'     hypervolume(opt, ref = c(auc = 0.5, num_features = 5))
+#' }
 setGeneric("hypervolume", function(object, ref = NULL, ref_buffer = 0.05)
   standardGeneric("hypervolume"))
 
@@ -78,6 +93,18 @@ setMethod(
 #' @return A data frame with columns `generation` and `hypervolume`. The
 #'   reference point used is attached as `attr(., "ref")`.
 #' @export
+#' @examples
+#' sim <- simulate_expression_data(p = 30, n = 40, k = 2, seed = 1)
+#' opt <- optimize_panel(
+#'     sim$x_list, sim$y_list,
+#'     objectives = define_objectives(c("auc", "num_features")),
+#'     max_features = 4, feature_transform = "none", regularized = FALSE,
+#'     algorithm = "NSGA-II", nsga_control = list(popSize = 12, maxiter = 3),
+#'     record_history = TRUE, seed = 1
+#' )
+#' if (requireNamespace("emoa", quietly = TRUE)) {
+#'     hypervolume_history(opt, ref = c(auc = 0.5, num_features = 5))
+#' }
 setGeneric("hypervolume_history",
   function(object, ref = NULL, ref_buffer = 0.05, include_dominated = FALSE)
     standardGeneric("hypervolume_history"))

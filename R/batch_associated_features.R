@@ -79,22 +79,14 @@ NULL
 #'   ratio denominators, [select_ruv_features()] for the label-free alternative.
 #'
 #' @examples
-#' \dontrun{
-#' # Assume x is samples x genes, cohort and y are factors
-#' result <- select_batch_associated_features(
-#'   x = expression_matrix,
-#'   cohort = cohort_labels,
-#'   y = disease_labels,
-#'   n_features = 20
-#' )
+#' sim <- simulate_expression_data(p = 200, n = 30, k = 3, seed = 1)
+#' x <- do.call(rbind, sim$x_list)
+#' cohort <- rep(names(sim$x_list), vapply(sim$x_list, nrow, integer(1)))
+#' y <- unlist(sim$y_list, use.names = FALSE)
 #'
-#' # Use the batch-proxy genes as denominators
-#' ratios <- construct_dual_stream_ratios(
-#'   x = expression_matrix,
-#'   numerators = signal_genes,
-#'   denominators = result$features
-#' )
-#' }
+#' selected <- select_batch_associated_features(x, cohort, y, n_features = 5,
+#'                                              n_pcs = 10)
+#' selected$features
 #'
 #' @export
 #' @importFrom stats prcomp aov t.test var

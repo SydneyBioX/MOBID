@@ -33,3 +33,18 @@ Only populated when \code{\link[=optimize_panel]{optimize_panel()}} was called w
 \item \code{nsga_history(OptimizationResult)}: Return the per-generation NSGA history data frame.
 
 }}
+\examples{
+sim <- simulate_expression_data(p = 30, n = 40, k = 2, seed = 1)
+opt <- optimize_panel(
+    sim$x_list, sim$y_list,
+    objectives = define_objectives(c("auc", "num_features")),
+    max_features = 4, feature_transform = "none", regularized = FALSE,
+    algorithm = "NSGA-II", nsga_control = list(popSize = 12, maxiter = 3),
+    record_history = TRUE, seed = 1
+)
+history <- nsga_history(opt)
+head(history[, c("generation", "rank", "is_pareto", "auc", "n_features")])
+
+# Size of the non-dominated set in each generation
+table(history$generation[history$is_pareto])
+}

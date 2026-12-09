@@ -42,9 +42,20 @@ NULL
 #' @seealso [evaluate_panel()] for aggregate evaluation,
 #'   [plot_cohort_comparison()] for visualization.
 #' @examples
-#' # With a fitted panel and multi-cohort validation data:
-#' # cohort_metrics <- evaluate_panel_by_cohort(panel, x_list, y_list)
-#' # plot_cohort_comparison(cohort_metrics)
+#' sim <- simulate_expression_data(p = 30, n = 40, k = 4, seed = 1)
+#' opt <- optimize_panel(
+#'     sim$x_list[1:2], sim$y_list[1:2],
+#'     objectives = define_objectives(c("auc", "num_features")),
+#'     max_features = 4, feature_transform = "none", regularized = FALSE,
+#'     algorithm = "NSGA-II", nsga_control = list(popSize = 12, maxiter = 3),
+#'     seed = 1
+#' )
+#' panel <- fit_panel(opt, solution_id = 1)
+#'
+#' # Two cohorts that were not used for the search. Without a batch-robust
+#' # feature transform the cohort-level shifts move the scores, so the fixed
+#' # cutoff of 0.5 does not transfer although the ranking (AUC) partly does.
+#' evaluate_panel_by_cohort(panel, sim$x_list[3:4], sim$y_list[3:4])
 evaluate_panel_by_cohort <- function(panel,
                                      x,
                                      y,

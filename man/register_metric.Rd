@@ -36,3 +36,18 @@ Invisibly, the registered name.
 \description{
 Register a metric function.
 }
+\examples{
+# A custom metric: difference in mean score between the classes
+score_gap <- function(truth, scores, selected = NULL, ...) {
+    truth <- ensure_binary_response(truth)
+    mean(scores[truth == "Yes"]) - mean(scores[truth == "No"])
+}
+register_metric("score_gap", score_gap, direction = "maximize",
+                label = "Mean score gap", overwrite = TRUE)
+"score_gap" \%in\% names(metric_registry())
+
+# It can now be used like a built-in objective
+objectives <- define_objectives(c("score_gap", "num_features"))
+truth <- factor(c("No", "No", "Yes", "Yes"), levels = c("No", "Yes"))
+objectives$score_gap$fun(truth, c(0.2, 0.4, 0.5, 0.9))
+}

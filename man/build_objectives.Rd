@@ -23,3 +23,14 @@ the metric label, optimization direction, and an evaluation function with the
 signature \verb{(truth, estimate, selected = NULL)}. Additional parameters may be
 supplied per metric via the \code{params} list (e.g., custom cutoffs).
 }
+\examples{
+objectives <- build_objectives(c("auc", "sensitivity", "num_features"))
+vapply(objectives, function(objective) objective$direction, character(1))
+
+# Each objective scores predicted probabilities against the truth
+truth <- factor(c("No", "No", "Yes", "Yes"), levels = c("No", "Yes"))
+objectives$auc$fun(truth, c(0.1, 0.6, 0.4, 0.9))
+
+# Metric parameters and custom directions
+build_objectives("pauc", params = list(pauc = list(sens_floor = 0.9)))
+}

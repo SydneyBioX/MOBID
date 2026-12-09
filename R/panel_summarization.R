@@ -20,10 +20,15 @@
 #' @export
 #' @seealso [optimize_panel()], [fit_panel()], [get_solution_features()]
 #' @examples
-#' \dontrun{
-#' opt <- optimize_panel(x, y, objectives = define_objectives())
+#' sim <- simulate_expression_data(p = 30, n = 40, k = 2, seed = 1)
+#' opt <- optimize_panel(
+#'     sim$x_list, sim$y_list,
+#'     objectives = define_objectives(c("auc", "num_features")),
+#'     max_features = 4, feature_transform = "none", regularized = FALSE,
+#'     algorithm = "NSGA-II", nsga_control = list(popSize = 12, maxiter = 3),
+#'     seed = 1
+#' )
 #' summarize_solutions(opt)
-#' }
 summarize_solutions <- function(optimization_result) {
   if (!inherits(optimization_result, "OptimizationResult")) {
     stop("`optimization_result` must be an OptimizationResult from optimize_panel().",
@@ -95,6 +100,23 @@ summarize_solutions <- function(optimization_result) {
 #'   and character vector entries always use their stored feature names.
 #' @return Data frame with columns `feature`, `count`, and `proportion`.
 #' @export
+#' @examples
+#' # From plain feature sets
+#' frequencies <- compute_inclusion_frequencies(
+#'     list(c("A", "B", "C"), c("A", "C"), c("A", "D"))
+#' )
+#' frequencies
+#'
+#' # From the Pareto front of an optimisation
+#' sim <- simulate_expression_data(p = 30, n = 40, k = 2, seed = 1)
+#' opt <- optimize_panel(
+#'     sim$x_list, sim$y_list,
+#'     objectives = define_objectives(c("auc", "num_features")),
+#'     max_features = 4, feature_transform = "none", regularized = FALSE,
+#'     algorithm = "NSGA-II", nsga_control = list(popSize = 12, maxiter = 3),
+#'     seed = 1
+#' )
+#' head(compute_inclusion_frequencies(list(opt)))
 compute_inclusion_frequencies <- function(panels,
                                           feature_type = c("base_features",
                                                            "features")) {
@@ -174,6 +196,11 @@ compute_inclusion_frequencies <- function(panels,
 #' @return Character vector of selected biomarker identifiers (length up to
 #'   `panel_size`).
 #' @export
+#' @examples
+#' frequencies <- compute_inclusion_frequencies(
+#'     list(c("A", "B", "C"), c("A", "C"), c("A", "D"))
+#' )
+#' select_panel_inclusion_frequency(frequencies, panel_size = 2)
 select_panel_inclusion_frequency <- function(frequency_df, panel_size = 4L) {
   if (!nrow(frequency_df)) {
     return(character())

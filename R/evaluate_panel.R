@@ -46,6 +46,22 @@ NULL
 #'   (2x2 matrix of counts), and `roc` (list containing a `curve` data.frame,
 #'   `highlight` point, optional `plot`, and `evalm` helper data).
 #' @export
+#' @examples
+#' sim <- simulate_expression_data(p = 30, n = 40, k = 3, seed = 1)
+#'
+#' # Search and fit on two cohorts, keep the third as an external test set
+#' opt <- optimize_panel(
+#'     sim$x_list[1:2], sim$y_list[1:2],
+#'     objectives = define_objectives(c("auc", "num_features")),
+#'     max_features = 4, feature_transform = "none", regularized = FALSE,
+#'     algorithm = "NSGA-II", nsga_control = list(popSize = 12, maxiter = 3),
+#'     seed = 1
+#' )
+#' panel <- fit_panel(opt, solution_id = 1)
+#'
+#' evaluation <- evaluate_panel(panel, sim$x_list[[3]], sim$y_list[[3]])
+#' evaluation$metrics
+#' evaluation$confusion
 evaluate_panel <- function(panel, x, y,
                            objectives = define_objectives(
                              metrics = c("sensitivity", "specificity", "auc")
