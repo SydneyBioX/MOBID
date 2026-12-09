@@ -172,3 +172,32 @@ test_that("feature matrices are validated on extraction", {
   expect_identical(dim(from_se), c(3L, 4L))
   expect_identical(colnames(from_se), sprintf("g%d", 1:4))
 })
+
+test_that("panel size means base features during search and evaluation", {
+  sim <- simulate_expression_data(p = 15, n = 40, k = 3, seed = 15)
+  result <- optimize_panel(
+    sim$x_list[1:2], sim$y_list[1:2],
+    objectives = define_objectives(c("auc", "num_features")),
+    max_features = 4, regularized = FALSE, algorithm = "NSGA-II",
+    nsga_control = list(popSize = 12, maxiter = 3), seed = 15
+  )
+  front <- summarize_solutions(result)
+  expect_identical(as.integer(front$num_features), front$n_features)
+
+  # A pairwise panel has more model terms than base features; the objective
+  # reported on new data must still count the features to measure
+  largest <- front$solution_id[which.max(front$n_features)]
+  panel <- fit_panel(result, solution_id = largest)
+  evaluation <- evaluate_panel(
+    panel, sim$x_list[[3]], sim$y_list[[3]],
+    objectives = define_objectives(c("auc", "num_features"))
+  )
+  expect_equal(evaluation$metrics[["num_features"]],
+               length(panel_base_features(panel)))
+
+  evaluated <- evaluate_pareto_solutions(result, sim$x_list[[3]],
+                                         sim$y_list[[3]], verbose = FALSE)
+  expect_identical(evaluated$n_features, front$n_features)
+  expect_equal(evaluated$obj_num_features, front$num_features)
+  expect_true(all(evaluated$n_model_terms >= evaluated$n_features - 1L))
+})

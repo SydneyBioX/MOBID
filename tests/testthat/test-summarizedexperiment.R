@@ -46,6 +46,24 @@ test_that("the whole workflow accepts experiments with colData responses", {
   expect_equal(solutions(from_se), solutions(from_matrix))
   expect_identical(training_data(from_se)$y, training_data(from_matrix)$y)
 
+  # ... also when a held-out partition is split off
+  held_matrix <- optimize_panel(
+    sim$x_list[1:2], sim$y_list[1:2],
+    objectives = define_objectives(c("auc", "num_features")),
+    max_features = 3, regularized = FALSE, algorithm = "NSGA-II",
+    nsga_control = list(popSize = 12, maxiter = 2), train_ratio = 0.7,
+    seed = 22
+  )
+  held_se <- optimize_panel(
+    se_list[1:2], "status",
+    objectives = define_objectives(c("auc", "num_features")),
+    max_features = 3, regularized = FALSE, algorithm = "NSGA-II",
+    nsga_control = list(popSize = 12, maxiter = 2), train_ratio = 0.7,
+    seed = 22
+  )
+  expect_equal(solutions(held_se), solutions(held_matrix))
+  expect_equal(heldout_data(held_se), heldout_data(held_matrix))
+
   panel_matrix <- fit_panel(from_matrix, solution_id = 1)
   panel_se <- fit_panel(from_se, solution_id = 1)
   expect_identical(panel_features(panel_se), panel_features(panel_matrix))

@@ -48,7 +48,9 @@ uses the model type of the optimisation.}
 }
 \value{
 A data frame with one row per successfully evaluated solution and
-columns \code{solution_id}, \code{n_features}, \code{n_base_features}, \code{sensitivity},
+columns \code{solution_id}, \code{n_features} (the number of base features, as
+in \code{\link[=summarize_solutions]{summarize_solutions()}}), \code{n_model_terms} (the number of model terms
+built from them, larger for pairwise transforms), \code{sensitivity},
 \code{specificity}, \code{auc}, plus one \verb{obj_<name>} column per optimisation
 objective. Attributes \code{objective_labels} and \code{objective_directions} map
 the \code{obj_} columns back to their metric labels and optimisation

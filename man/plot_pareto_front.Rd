@@ -46,7 +46,7 @@ stored the same way.}
 
 \item{x_metric}{Character; column name for the x-axis. Any column of
 \code{\link[=evaluate_pareto_solutions]{evaluate_pareto_solutions()}} output, i.e. \code{"sensitivity"},
-\code{"specificity"}, \code{"auc"}, \code{"n_features"}, \code{"n_base_features"}, or an
+\code{"specificity"}, \code{"auc"}, \code{"n_features"}, \code{"n_model_terms"}, or an
 \code{obj_}-prefixed optimisation objective such as \code{"obj_auc"}. Default
 \code{"sensitivity"}.}
 

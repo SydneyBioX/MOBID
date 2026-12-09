@@ -113,6 +113,27 @@ NULL
   design
 }
 
+#' Muffle the Separation Warnings of glm.fit
+#'
+#' A candidate panel that separates a small training fold perfectly makes
+#' `glm.fit()` warn that fitted probabilities are 0 or 1, or that it did not
+#' converge. Its predictions for the left-out samples are still ordered
+#' correctly, which is all the fitness needs, and thousands of candidates
+#' are fitted per search. Only these two warnings are muffled; anything else
+#' is passed on.
+#'
+#' @param expr Expression that calls `glm.fit()`.
+#' @return The value of `expr`.
+#' @noRd
+.quiet_separation <- function(expr) {
+  withCallingHandlers(expr, warning = function(w) {
+    expected <- "fitted probabilities numerically 0 or 1|did not converge"
+    if (grepl(expected, conditionMessage(w))) {
+      invokeRestart("muffleWarning")
+    }
+  })
+}
+
 .fit_predict_binomial_glm <- function(x_train, truth, x_new = NULL,
                                       cohort_train = NULL, cohort_new = NULL,
                                       predict_cohort = c("observed", "average"),
@@ -150,11 +171,11 @@ NULL
   new_design <- .build_glm_design_matrix(x_new, new_extra)
   y_vec <- as.integer(truth) - 1L
 
-  fit <- stats::glm.fit(
+  fit <- .quiet_separation(stats::glm.fit(
     x = x_design,
     y = y_vec,
     family = stats::binomial()
-  )
+  ))
   coefs <- fit$coefficients
   # Rank-deficient designs give NA coefficients; zeroing them reproduces
   # stats::predict.glm's treatment of aliased terms.

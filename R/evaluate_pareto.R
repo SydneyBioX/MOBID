@@ -40,7 +40,9 @@
 #'   uses the model type of the optimisation.
 #' @param verbose Logical; print progress messages. Default `interactive()`.
 #' @return A data frame with one row per successfully evaluated solution and
-#'   columns `solution_id`, `n_features`, `n_base_features`, `sensitivity`,
+#'   columns `solution_id`, `n_features` (the number of base features, as
+#'   in [summarize_solutions()]), `n_model_terms` (the number of model terms
+#'   built from them, larger for pairwise transforms), `sensitivity`,
 #'   `specificity`, `auc`, plus one `obj_<name>` column per optimisation
 #'   objective. Attributes `objective_labels` and `objective_directions` map
 #'   the `obj_` columns back to their metric labels and optimisation
@@ -134,8 +136,8 @@ evaluate_pareto_solutions <- function(optimization_result,
 
       row <- data.frame(
         solution_id = sid,
-        n_features = length(panel@features),
-        n_base_features = length(panel@base_features),
+        n_features = length(panel@base_features),
+        n_model_terms = length(panel@features),
         sensitivity = ev$roc$highlight$sensitivity,
         specificity = ev$roc$highlight$specificity,
         auc = ev$roc$auc,

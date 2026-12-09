@@ -225,9 +225,11 @@ evaluate_panel <- function(panel, x, y,
          "data in the panel features.", call. = FALSE)
   }
 
-  # Threshold metrics are reported at the requested cutoff.
+  # Threshold metrics are reported at the requested cutoff. As during the
+  # search, `selected` holds the base features, so that panel size counts
+  # the features to measure rather than the model terms built from them.
   objective_values <- vapply(objectives, function(obj) {
-    args <- list(truth, scores, selected = selected, cohort = cohort_vec,
+    args <- list(truth, scores, selected = base_features, cohort = cohort_vec,
                  x = x_selected)
     if (any(c("...", "cutoff_prob") %in% names(formals(obj$fun)))) {
       args$cutoff_prob <- cutoff_prob

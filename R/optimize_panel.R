@@ -34,6 +34,14 @@
 #' scored at the average cohort intercept, so predictions never depend on
 #' which cohort a new sample comes from or on how cohorts are labelled.
 #'
+#' With `regularized = FALSE` a panel can separate a small training fold
+#' perfectly. The coefficients are then unbounded, but the left-out samples
+#' are still ranked, so the candidate is scored as usual and the
+#' corresponding `glm.fit()` warnings are muffled during the search.
+#' [fit_panel()] reports them for the final model, where they mean that an
+#' unpenalised model is not identified and `regularized = TRUE` is the
+#' better choice.
+#'
 #' The search uses [rmoo::nsga3()] or [rmoo::nsga2()] with tournament
 #' selection and simulated binary crossover, and a mutation operator that
 #' swaps, adds or drops one feature of the decoded panel.
@@ -75,10 +83,13 @@
 #'   \describe{
 #'     \item{"intersection"}{(Default) Keep only features present in ALL cohorts.
 #'       Features missing in any cohort are dropped.}
-#'     \item{"majority"}{Keep features present in >= 50% of cohorts.
-#'       Missing values are imputed with cohort medians.}
-#'     \item{"impute_median"}{Keep all features from any cohort.
-#'       Missing values are imputed with cohort medians.}
+#'     \item{"majority"}{Keep features present in >= 50% of cohorts. A
+#'       feature a cohort did not measure is filled in with the median of
+#'       that feature over the cohorts that measured it.}
+#'     \item{"impute_median"}{Keep all features from any cohort, imputed
+#'       in the same way. An imputed feature is constant within the cohort
+#'       and so carries no information there; prefer the intersection unless
+#'       the lost features matter.}
 #'   }
 #' @param constraints Optional list of constraint descriptors (e.g.,
 #'   from [min_metric_constraint()]) that must evaluate to `TRUE` for a candidate
@@ -183,10 +194,14 @@
 #' # 500 features, 40 samples in each of 3 cohorts
 #' sim <- simulate_expression_data(p = 500, n = 40, k = 3, seed = 1)
 #'
+#' # Keep the third cohort out of feature selection and search
+#' x_train <- sim$x_list[1:2]
+#' y_train <- sim$y_list[1:2]
+#'
 #' # Reduce 500 features to a pool of 20, then search the pool
-#' pool <- select_de_features(sim$x_list, sim$y_list, n_features = 20)
+#' pool <- select_de_features(x_train, y_train, n_features = 20)
 #' result <- optimize_panel(
-#'     sim$x_list, sim$y_list,
+#'     x_train, y_train,
 #'     objectives = define_objectives(c("auc", "num_features")),
 #'     feature_pool = pool,
 #'     max_features = 4,
@@ -198,6 +213,11 @@
 #' )
 #' result
 #' summarize_solutions(result)
+#'
+#' # Discrimination on the cohort the search never saw
+#' panel <- fit_panel(result, solution_id = 1)
+#' evaluate_panel(panel, sim$x_list[[3]], sim$y_list[[3]],
+#'                objectives = define_objectives("auc"))$metrics
 optimize_panel <- function(x, y,
                            objectives = define_objectives(
                              metrics = c("sensitivity", "specificity", "num_features")
@@ -253,6 +273,7 @@ optimize_panel <- function(x, y,
   # Resolve the base feature pool against the raw, aligned input. This runs on
   # the whole dataset (feature *names* only, no labels), before any split.
   # ---------------------------------------------------------------------------
+  y <- .resolve_coldata(x, y)
   inputs_raw <- .prepare_cohort_inputs(x, y, assay = assay, transform = "none",
                                        feature_alignment = feature_alignment)
   raw_x_mat <- .ensure_feature_colnames(inputs_raw$x)

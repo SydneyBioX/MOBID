@@ -208,7 +208,7 @@ plot_pareto_evolution <- function(optimization_result,
 #'   [evaluate_pareto_solutions()].
 #' @param x_metric Character; column name for the x-axis. Any column of
 #'   [evaluate_pareto_solutions()] output, i.e. `"sensitivity"`,
-#'   `"specificity"`, `"auc"`, `"n_features"`, `"n_base_features"`, or an
+#'   `"specificity"`, `"auc"`, `"n_features"`, `"n_model_terms"`, or an
 #'   `obj_`-prefixed optimisation objective such as `"obj_auc"`. Default
 #'   `"sensitivity"`.
 #' @param y_metric Character; column name for the y-axis. Same options as
