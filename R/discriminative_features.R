@@ -39,7 +39,8 @@ NULL
 #'   \item{scores}{Data frame with per-feature scoring metadata: `feature`,
 #'     `mean_auc`, `sd_auc`, `min_auc`, `cohort_disc`, `score`.}
 #'   \item{per_cohort_auc}{Matrix of within-cohort AUC values (features x
-#'     cohorts).}
+#'     cohorts), oriented along each feature's overall direction: a value
+#'     below 0.5 marks a cohort in which the feature points the other way.}
 #'   \item{settings}{List of parameter values used.}
 #' }
 #' @export
@@ -65,13 +66,19 @@ select_discriminative_features <- function(x_list,
   n_cohorts <- length(matrices)
 
   # Step 1: Within-cohort discrimination AUC (features x cohorts)
+  # Signed AUCs (above 0.5 = higher in cases) so that a feature whose
+  # direction flips between cohorts is not mistaken for a consistent one.
   auc_matrix <- vapply(seq_along(matrices), function(k) {
-    .compute_rank_auc(matrices[[k]], responses[[k]])
+    .compute_rank_auc(matrices[[k]], responses[[k]], fold = FALSE)
   }, numeric(length(feature_names)))
 
   if (is.null(dim(auc_matrix))) {
     auc_matrix <- matrix(auc_matrix, ncol = n_cohorts)
   }
+  # Orient every feature along its mean direction across cohorts.
+  direction <- sign(rowMeans(auc_matrix - 0.5))
+  direction[is.na(direction) | direction == 0] <- 1
+  auc_matrix <- 0.5 + direction * (auc_matrix - 0.5)
   rownames(auc_matrix) <- feature_names
   colnames(auc_matrix) <- cohort_names
 
@@ -127,28 +134,34 @@ select_discriminative_features <- function(x_list,
 #' \eqn{AUC = (R_1 - n_1(n_1+1)/2) / (n_1 \cdot n_0)} where \eqn{R_1} is the
 #' sum of ranks for the positive class.
 #'
-#' AUC is folded to \code{[0.5, 1]} so direction doesn't matter.
+#' With `fold = TRUE` the AUC is folded to \code{[0.5, 1]} so direction
+#' does not matter; with `fold = FALSE` values above 0.5 mean higher in
+#' cases. Missing values are ignored feature by feature.
 #'
 #' @param x Numeric matrix (samples x features).
 #' @param y Integer vector of 0/1 labels.
 #' @return Named numeric vector of AUC values (length = ncol(x)).
 #' @noRd
-.compute_rank_auc <- function(x, y) {
-  pos <- which(y == 1L)
-  neg <- which(y == 0L)
-  n1 <- length(pos)
-  n0 <- length(neg)
-
-  if (n1 < 1L || n0 < 1L) {
+.compute_rank_auc <- function(x, y, fold = TRUE) {
+  pos <- y == 1L
+  neg <- y == 0L
+  if (!any(pos) || !any(neg)) {
     return(rep(NA_real_, ncol(x)))
   }
 
-  ranks <- apply(x, 2, rank, ties.method = "average")
-  r1 <- colSums(ranks[pos, , drop = FALSE])
+  # Missing values are left out feature by feature: they get no rank and do
+  # not count towards the class sizes.
+  ranks <- apply(x, 2, rank, ties.method = "average", na.last = "keep")
+  observed <- !is.na(ranks)
+  n1 <- colSums(observed & pos)
+  n0 <- colSums(observed & neg)
+  ranks[!observed] <- 0
+  r1 <- colSums(ranks * pos)
   auc <- (r1 - n1 * (n1 + 1) / 2) / (n1 * n0)
+  auc[n1 == 0L | n0 == 0L] <- NA_real_
 
-  # Fold to [0.5, 1] — direction-agnostic
-  pmax(auc, 1 - auc)
+  # Fold to [0.5, 1] when the direction of the effect does not matter.
+  if (fold) pmax(auc, 1 - auc) else auc
 }
 
 
@@ -207,6 +220,9 @@ select_discriminative_features <- function(x_list,
   feature_names <- rownames(auc_matrix)
   n_cohorts <- ncol(auc_matrix)
 
+  # `auc_matrix` is oriented along each feature's overall direction, so the
+  # mean is the folded AUC of the aggregate and a cohort in which the
+  # direction flips shows up as a value below 0.5.
   mean_auc <- rowMeans(auc_matrix)
 
   if (n_cohorts > 1L) {

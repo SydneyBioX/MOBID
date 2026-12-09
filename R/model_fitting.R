@@ -148,16 +148,19 @@ NULL
       )
     }
 
-    # Average coefficients across folds
+    # Average coefficients across folds. A term that is aliased in every
+    # fold (pairwise differences of k features span only k - 1 dimensions)
+    # stays NA and is treated as zero at prediction time, as in glm().
     coef_names <- names(all_coefs[[1]])
     avg_coefs <- vapply(coef_names, function(nm) {
       vals <- vapply(all_coefs, function(cf) {
         if (nm %in% names(cf)) cf[[nm]] else NA_real_
       }, numeric(1))
-      mean(vals, na.rm = TRUE)
+      if (all(is.na(vals))) NA_real_ else mean(vals, na.rm = TRUE)
     }, numeric(1))
 
-    non_finite <- names(avg_coefs)[!is.finite(avg_coefs)]
+    non_finite <- names(avg_coefs)[is.nan(avg_coefs) |
+                                     is.infinite(avg_coefs)]
     if (length(non_finite) > 0L) {
       stop(
         "CV averaging produced non-finite coefficients for: ",
@@ -181,6 +184,34 @@ NULL
       call. = FALSE
     )
   })
+}
+
+#' Most Balanced Solution on a Pareto Front
+#'
+#' Rescales every objective to `[0, 1]` over the front (1 = best) and picks
+#' the solution whose worst rescaled objective is largest, breaking ties by
+#' the mean. Unlike taking the best value of one objective, this never
+#' returns an end of the front such as sensitivity 1 with specificity 0.
+#'
+#' @param objective_values Data frame of objective columns.
+#' @param directions Named character vector of `"maximize"`/`"minimize"`.
+#' @return Row index of the chosen solution.
+#' @noRd
+.balanced_solution_index <- function(objective_values, directions) {
+  scaled <- vapply(names(objective_values), function(name) {
+    values <- as.numeric(objective_values[[name]])
+    if (identical(directions[[name]] %||% "maximize", "minimize")) {
+      values <- -values
+    }
+    spread <- diff(range(values))
+    if (!is.finite(spread) || spread == 0) {
+      rep(1, length(values))
+    } else {
+      (values - min(values)) / spread
+    }
+  }, numeric(nrow(objective_values)))
+  scaled <- matrix(scaled, nrow = nrow(objective_values))
+  order(-apply(scaled, 1L, min), -rowMeans(scaled))[[1L]]
 }
 
 #' Fit Final Regularized Model for Storage
@@ -437,15 +468,15 @@ fit_panel <- function(optimization_result,
       if (length(objective_cols) == 0L) {
         stop("No objective columns found in solutions.", call. = FALSE)
       }
-      first_obj <- objective_cols[1]
-      direction <- optimization_result@control$objective_directions[[first_obj]] %||%
-        "maximize"
-      best_idx <- if (direction == "maximize") {
-        which.max(solutions_df[[first_obj]])
-      } else {
-        which.min(solutions_df[[first_obj]])
-      }
+      best_idx <- .balanced_solution_index(
+        solutions_df[, objective_cols, drop = FALSE],
+        optimization_result@control$objective_directions
+      )
       solution_id <- solutions_df$solution_id[best_idx]
+      if (nrow(solutions_df) > 1L) {
+        message("No `solution_id` given; using solution ", solution_id,
+                ", the most balanced across the objectives.")
+      }
     }
 
     if (!solution_id %in% solutions_df$solution_id) {
@@ -461,6 +492,23 @@ fit_panel <- function(optimization_result,
   }
 
   # Resolve training data (raw/untransformed base features)
+  if (is.null(x) != is.null(y)) {
+    stop("Supply both `x` and `y`, or neither (to use the stored training ",
+         "data).", call. = FALSE)
+  }
+  if (!is.null(cohort) && is.null(x)) {
+    stop("`cohort` can only be supplied together with `x` and `y`.",
+         call. = FALSE)
+  }
+  if (!is.null(x)) {
+    if (nrow(as.matrix(x)) != length(y)) {
+      stop("`x` has ", nrow(as.matrix(x)), " rows but `y` has ", length(y),
+           " values.", call. = FALSE)
+    }
+    if (!is.null(cohort) && length(cohort) != length(y)) {
+      stop("`cohort` must have one value per row of `x`.", call. = FALSE)
+    }
+  }
   x_raw <- if (is.null(x)) optimization_result@aggregated_x else as.matrix(x)
   truth <- if (is.null(y)) {
     optimization_result@aggregated_y

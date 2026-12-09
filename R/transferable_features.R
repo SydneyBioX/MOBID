@@ -246,8 +246,19 @@ select_transferable_features <- function(x_list,
   min_abs <- cpp_result$min_abs
   sign_agreement <- cpp_result$sign_agreement
 
+  # With a single cohort there is no between-cohort spread to measure, so
+  # features are ranked by coefficient size alone.
+  sd_coeff[is.na(sd_coeff)] <- 0
+
+  # Signal-to-spread ratio with a magnitude floor. Without the floor, a
+  # coefficient that is close to zero but happens to be almost equal in two
+  # cohorts would outrank every real effect.
+  magnitude_floor <- stats::median(mean_abs[is.finite(mean_abs) & mean_abs > 0])
+  if (!is.finite(magnitude_floor)) {
+    magnitude_floor <- 1e-6
+  }
   sign_consistent <- sign_agreement >= sign_consistency_threshold
-  score <- mean_abs / (sd_coeff + 1e-6)
+  score <- mean_abs / (sd_coeff + magnitude_floor)
 
   keep <- is.finite(score) & !is.na(score) & (min_abs >= min_coefficient)
   # Redundant with the threshold: `require_sign_consistency = FALSE` gives the

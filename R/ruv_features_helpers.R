@@ -159,6 +159,9 @@ NULL
     tryCatch(
       {
         fit <- ruv::variance_adjust(fit, ebayes = TRUE)
+        # variance_adjust() adds the moderated variances but leaves `t`
+        # untouched; recompute it so the adjustment reaches the ranking.
+        fit$t <- fit$betahat / sqrt(fit$varbetahat.ebayes)
       },
       error = function(e) {
         warning(

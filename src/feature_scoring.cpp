@@ -336,11 +336,14 @@ NumericVector aggregate_de_pvalues_cpp(NumericMatrix t_matrix, std::string metho
       }
       p = R::pchisq(-2.0 * sum_log_p, 2.0 * n_z, 0, 0);  // lower.tail = FALSE
     } else if (method == "maxP") {
-      double max_z = valid_z[0];
+      // Wilkinson's maximum-p rule: evidence is required in every cohort, so
+      // the weakest cohort (smallest z) decides. Under the null the largest
+      // of n independent p-values has distribution p^n.
+      double min_z = valid_z[0];
       for (int k = 1; k < n_z; k++) {
-        if (valid_z[k] > max_z) max_z = valid_z[k];
+        if (valid_z[k] < min_z) min_z = valid_z[k];
       }
-      p = R::pnorm(max_z, 0.0, 1.0, 0, 0);  // lower.tail = FALSE
+      p = std::pow(R::pnorm(min_z, 0.0, 1.0, 0, 0), (double)n_z);
     } else {
       p = NA_REAL;
     }

@@ -42,7 +42,8 @@ A list with components:
 \item{scores}{Data frame with per-feature scoring metadata: \code{feature},
 \code{mean_auc}, \code{sd_auc}, \code{min_auc}, \code{cohort_disc}, \code{score}.}
 \item{per_cohort_auc}{Matrix of within-cohort AUC values (features x
-cohorts).}
+cohorts), oriented along each feature's overall direction: a value
+below 0.5 marks a cohort in which the feature points the other way.}
 \item{settings}{List of parameter values used.}
 }
 }

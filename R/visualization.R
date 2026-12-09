@@ -168,7 +168,7 @@ plot_pareto_evolution <- function(optimization_result,
           panel.grid.minor = ggplot2::element_blank()
         )
 
-      print(patchwork::wrap_plots(p_pareto, p_freq, ncol = 2L))
+      plot(patchwork::wrap_plots(p_pareto, p_freq, ncol = 2L))
     }
   }, finally = grDevices::dev.off())
 

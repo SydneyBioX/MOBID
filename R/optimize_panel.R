@@ -429,6 +429,29 @@ optimize_panel <- function(x, y,
   }
   decision_dim <- ncol(x_pool)  # Decision dimension = number of BASE features
 
+  if (anyNA(truth)) {
+    stop("`y` contains missing values.", call. = FALSE)
+  }
+  bad_features <- colnames(x_pool)[colSums(!is.finite(x_pool)) > 0L]
+  if (length(bad_features)) {
+    stop(
+      length(bad_features), " feature(s) in the pool have missing or ",
+      "non-finite values: ",
+      paste(utils::head(bad_features, 5L), collapse = ", "),
+      if (length(bad_features) > 5L) ", ..." else "",
+      ". Impute them or remove them from `feature_pool`.",
+      call. = FALSE
+    )
+  }
+  if (feature_transform != "none" &&
+      any(grepl("--", colnames(x_pool), fixed = TRUE))) {
+    stop(
+      "Feature names must not contain \"--\" when a feature transform is ",
+      "used, because transformed features are named \"A--B\".",
+      call. = FALSE
+    )
+  }
+
   .validate_nsga_control(nsga_control, algorithm)
   if (decision_dim > 250L && is.null(nsga_control$maxiter)) {
     warning(

@@ -19,9 +19,9 @@ NULL
 #' x = matrix(rep(1:p, n), nrow = n, ncol = p, byrow = TRUE)
 #' colnames(x) = paste0("X", 1:p)
 #' pairwise_col_diff(x)
-pairwise_col_diff = function(x){
+pairwise_col_diff <- function(x) {
   if (is.null(colnames(x))) {
-    stop("x must have column names")
+    stop("`x` must have column names.", call. = FALSE)
   }
 
   p <- ncol(x)
@@ -53,8 +53,8 @@ pairwise_col_diff = function(x){
   }
 
   # Sort columns
-  col_order = order(colnames(x))
-  x = x[, col_order, drop = FALSE]
+  col_order <- order(colnames(x))
+  x <- x[, col_order, drop = FALSE]
 
   # Call Rcpp function
   .pairwise_col_diff_cpp(x, colnames(x))

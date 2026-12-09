@@ -27,8 +27,11 @@ levels \code{c("No", "Yes")}. Provide a list when \code{x_list} is a list.}
 
 \item{n_features}{Number of features to return after ranking (default \code{50}).}
 
-\item{combination_method}{Method for combining cohort-specific z-scores.
-One of \code{"OSP"}, \code{"Stouffer"}, \code{"Fisher"}, or \code{"maxP"}.}
+\item{combination_method}{Method for combining the cohort-specific
+z-scores: \code{"OSP"} (Pearson's method on one-sided p-values, the default),
+\code{"Stouffer"} (sum of z-scores), \code{"Fisher"}, or \code{"maxP"} (Wilkinson's
+maximum-p rule, which requires evidence in every cohort because the
+weakest cohort decides).}
 
 \item{assay}{For \code{SummarizedExperiment} inputs, the assay name or index to
 extract prior to modelling.}
@@ -41,6 +44,41 @@ Applies moderated t-statistics via \code{limma} across one or more cohorts, then
 aggregates the resulting evidence into a ranked list of candidate features.
 The top entries can be used to seed downstream optimization or ratio
 construction workflows.
+}
+\details{
+Within each cohort the moderated t-statistics are converted to rank-based
+z-scores before they are combined. The combined values therefore order
+the features but are not calibrated p-values, and every cohort carries
+the same weight whatever its size.
+}
+\section{Input scale}{
+
+Features are assumed to be on a log scale with roughly constant variance
+(for example log2 CPM, RMA values or log intensities). Raw counts should
+be transformed first.
+}
+
+\section{Selection bias}{
+
+This function uses the outcome labels. If the feature pool is chosen from
+all samples and panels are then cross-validated on those same samples, the
+performance estimates are optimistic, because the left-out folds have
+already influenced which features are in the pool; on pure noise such a
+pipeline reports cross-validated AUCs around 0.8. Select features on
+training samples only, and keep a test set (ideally a whole cohort) that
+neither feature selection nor \code{\link[=optimize_panel]{optimize_panel()}} sees. Report performance
+on that test set.
+}
+
+\examples{
+sim <- simulate_expression_data(p = 300, n = 40, k = 3, seed = 1)
+
+# Rank features on the first two cohorts; keep the third for testing
+pool <- select_de_features(sim$x_list[1:2], sim$y_list[1:2],
+                           n_features = 20)
+head(pool)
+sum(pool \%in\% sim$metadata$informative_genes)
+
 }
 \seealso{
 \code{\link[=select_transferable_features]{select_transferable_features()}}, \code{\link[=select_discriminative_features]{select_discriminative_features()}},

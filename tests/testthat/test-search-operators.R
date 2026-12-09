@@ -173,9 +173,41 @@ test_that("undefined metrics do not crash the search or reach the front", {
   }
 })
 
+test_that("missing values and reserved names are rejected up front", {
+  sim <- simulate_expression_data(p = 12, n = 30, k = 2, seed = 8)
+  with_na <- sim
+  with_na$x_list[[1]][3, "gene_0004"] <- NA
+  expect_error(.fast_optimize(with_na, max_features = 3),
+               "missing or non-finite")
+
+  y_na <- sim
+  y_na$y_list[[1]][2] <- NA
+  expect_error(.fast_optimize(y_na, max_features = 3), "missing")
+
+  renamed <- lapply(sim$x_list, function(x) {
+    colnames(x)[1] <- "a--b"
+    x
+  })
+  expect_error(
+    optimize_panel(renamed, sim$y_list,
+                   objectives = define_objectives(c("auc", "num_features")),
+                   regularized = FALSE,
+                   nsga_control = list(popSize = 12, maxiter = 2)),
+    "--"
+  )
+})
+
 test_that("a candidate that cannot be scored is contained, not fatal", {
   sim <- simulate_expression_data(p = 12, n = 40, k = 2, seed = 8)
-  sim$x_list[[1]][3, "gene_0004"] <- NA
+  fit_glm <- .fit_predict_binomial_glm
+  local_mocked_bindings(
+    .fit_predict_binomial_glm = function(x_train, ...) {
+      if ("gene_0004" %in% colnames(x_train)) {
+        stop("simulated scoring failure", call. = FALSE)
+      }
+      fit_glm(x_train, ...)
+    }
+  )
   warned <- character()
   result <- withCallingHandlers(
     .fast_optimize(sim, max_features = 3, seed = 8,

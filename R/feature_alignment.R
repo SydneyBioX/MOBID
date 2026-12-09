@@ -102,9 +102,10 @@ NULL
 
   # For majority and impute_median, we need to count feature occurrences
   all_features <- unique(unlist(feature_sets))
-  feature_counts <- vapply(all_features, function(feat) {
-    sum(vapply(feature_sets, function(fs) feat %in% fs, logical(1)))
-  }, integer(1))
+  feature_counts <- rowSums(vapply(feature_sets, function(fs) {
+    all_features %in% fs
+  }, logical(length(all_features))))
+  names(feature_counts) <- all_features
 
   if (strategy == "majority") {
     # Keep features in >= 50% of cohorts
@@ -130,6 +131,15 @@ NULL
   feature_order <- order(-feature_counts[selected_features], selected_features)
   ordered_features <- selected_features[feature_order]
 
+  # Median of each partially measured feature over the cohorts that have it
+  partial <- ordered_features[feature_counts[ordered_features] < n_cohorts]
+  feature_medians <- vapply(partial, function(feat) {
+    values <- unlist(lapply(matrices, function(mat) {
+      if (feat %in% colnames(mat)) mat[, feat] else NULL
+    }), use.names = FALSE)
+    stats::median(values, na.rm = TRUE)
+  }, numeric(1))
+
   # Create aligned matrices with imputation for missing features
   aligned_matrices <- lapply(matrices, function(mat) {
     mat_features <- colnames(mat)
@@ -149,28 +159,21 @@ NULL
       result[, present] <- mat[, present, drop = FALSE]
     }
 
-    # Impute missing features with cohort-specific median of available features
-    # This is more reasonable than 0 since it centers missing features around
-    # the cohort's typical expression level
+    # A feature a cohort did not measure is filled with that feature's median
+    # over the cohorts that did measure it. It is then constant within the
+    # cohort (uninformative there) without standing out from the feature's
+    # usual level, which a sample-wise fill would do.
     missing <- ordered_features[!ordered_features %in% mat_features]
     if (length(missing)) {
       warning(
-        "Imputing ", length(missing), " missing feature(s) using per-sample median. ",
-        "Missing: ", paste(head(missing, 5), collapse = ", "),
+        "Imputing ", length(missing), " feature(s) a cohort did not measure ",
+        "with the feature's median in the other cohorts. Missing: ",
+        paste(head(missing, 5), collapse = ", "),
         if (length(missing) > 5) paste0("... and ", length(missing) - 5, " more") else "",
         ". Consider using feature_alignment = 'intersection' for strict matching.",
         call. = FALSE
       )
-      present_features <- ordered_features[ordered_features %in% mat_features]
-      if (length(present_features) > 0) {
-        per_sample_median <- apply(
-          result[, present_features, drop = FALSE], 1, median, na.rm = TRUE
-        )
-        per_sample_median[is.na(per_sample_median)] <- 0
-      } else {
-        per_sample_median <- rep(0, nrow(result))
-      }
-      result[, missing] <- per_sample_median
+      result[, missing] <- rep(feature_medians[missing], each = nrow(result))
     }
 
     result

@@ -107,11 +107,9 @@ construct_dual_stream_ratios <- function(x,
   n_missing_denom <- length(denominators) - length(denominators_present)
   if (n_missing_num > 0L || n_missing_denom > 0L) {
     warning(
-      sprintf(
-        paste0("Filtered genes not in matrix: %d numerators, %d denominators. ",
-               "Ratios are built from the remaining genes only."),
-        n_missing_num, n_missing_denom
-      ),
+      "Filtered genes not in matrix: ", n_missing_num, " numerators, ",
+      n_missing_denom, " denominators. Ratios are built from the remaining ",
+      "genes only.",
       call. = FALSE
     )
   }

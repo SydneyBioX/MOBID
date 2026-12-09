@@ -87,16 +87,17 @@ summarize_solutions <- function(optimization_result) {
 #' @param panels List of `OptimizationResult`, [`BiomarkerPanelResult`]
 #'   objects, character vectors of biomarkers, or a mixture of these. A single
 #'   (unwrapped) `OptimizationResult` is also accepted.
-#' @param feature_type One of `"features"` (default) or `"base_features"`.
-#'   Controls whether transformed feature names (e.g. `"A--B"` for pairwise
-#'   ratios) or base feature names (genes) are counted. Only relevant for
-#'   `OptimizationResult` entries; `BiomarkerPanelResult` and character vector
-#'   entries always use their stored feature names.
+#' @param feature_type One of `"base_features"` (default) or `"features"`.
+#'   Controls whether base feature names (the genes to measure) or
+#'   transformed feature names (e.g. `"A--B"` for pairwise ratios) are
+#'   counted. Base features can be passed on to `fit_panel(features = )`.
+#'   Only relevant for `OptimizationResult` entries; `BiomarkerPanelResult`
+#'   and character vector entries always use their stored feature names.
 #' @return Data frame with columns `feature`, `count`, and `proportion`.
 #' @export
 compute_inclusion_frequencies <- function(panels,
-                                          feature_type = c("features",
-                                                           "base_features")) {
+                                          feature_type = c("base_features",
+                                                           "features")) {
   feature_type <- match.arg(feature_type)
 
   # Accept a single unwrapped OptimizationResult

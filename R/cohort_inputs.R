@@ -252,15 +252,30 @@ NULL
   if (inherits(x, "SummarizedExperiment")) {
     assays <- SummarizedExperiment::assayNames(x)
     if (is.null(assay)) {
-      assay <- assays[1]
+      assay <- if (length(assays)) assays[1] else 1L
     }
-    return(t(SummarizedExperiment::assay(x, assay)))
+    # Samples in rows. as.matrix() realises sparse and delayed assays.
+    x <- t(as.matrix(SummarizedExperiment::assay(x, assay)))
   }
   if (is.data.frame(x)) {
     x <- as.matrix(x)
   }
+  if (inherits(x, "Matrix")) {
+    x <- as.matrix(x)
+  }
   if (!is.matrix(x)) {
     stop("`x` must be a matrix-like object.", call. = FALSE)
+  }
+  duplicated_names <- unique(colnames(x)[duplicated(colnames(x))])
+  if (length(duplicated_names)) {
+    stop(
+      "Feature names must be unique; duplicated: ",
+      paste(utils::head(duplicated_names, 5L), collapse = ", "),
+      if (length(duplicated_names) > 5L) ", ..." else "",
+      ". Aggregate duplicated features or rename them, e.g. with ",
+      "make.unique().",
+      call. = FALSE
+    )
   }
   na_before <- sum(is.na(x))
   mode(x) <- "numeric"

@@ -63,23 +63,34 @@ ensure_binary_response <- function(y, positive = NULL, negative = NULL) {
   }
 
   # Fall back to assigning remaining levels when heuristics are inconclusive.
+  # Labels outside the built-in vocabulary. Their role is never guessed from
+  # the order in which they appear in the data, because that order can differ
+  # between cohorts and would silently flip the classes.
   unresolved <- setdiff(unique_tokens, c(positive, negative))
-  used_fallback <- FALSE
   if (length(unresolved)) {
-    if (length(unresolved) > 2) {
-      stop("Unable to determine binary class mapping for values: ",
-           paste(sort(unique(trimws(y_chr[ tokens %in% unresolved ]))), collapse = ", "),
-           call. = FALSE)
+    original <- sort(unique(trimws(y_chr[tokens %in% unresolved])))
+    if (is.numeric(y)) {
+      stop("Numeric `y` must be coded 0 (negative) and 1 (positive); found: ",
+           paste(original, collapse = ", "), ".", call. = FALSE)
     }
-    if (!length(negative)) {
-      negative <- unresolved[1]
-      unresolved <- setdiff(unresolved, negative)
-      used_fallback <- TRUE
-    }
-    if (length(unresolved) && !length(positive)) {
-      positive <- unresolved[1]
-      unresolved <- setdiff(unresolved, positive)
-      used_fallback <- TRUE
+    if (!length(positive) && !length(negative)) {
+      level_tokens <- if (is.factor(y)) tolower(trimws(levels(y))) else NULL
+      if (length(level_tokens) == 2L && all(unresolved %in% level_tokens)) {
+        # Like glm(): the first factor level is the reference (negative).
+        negative <- level_tokens[[1L]]
+        positive <- level_tokens[[2L]]
+      } else {
+        stop(
+          "Cannot tell which of ", paste(sQuote(original), collapse = " and "),
+          " is the positive class. Supply `positive`, or pass a factor whose ",
+          "second level is the positive class.",
+          call. = FALSE
+        )
+      }
+    } else if (length(unresolved) == 1L && !length(negative)) {
+      negative <- unresolved
+    } else if (length(unresolved) == 1L && !length(positive)) {
+      positive <- unresolved
     }
   }
 
@@ -94,16 +105,6 @@ ensure_binary_response <- function(y, positive = NULL, negative = NULL) {
   mapped <- rep(NA_character_, length(tokens))
   mapped[tokens %in% positive] <- "Yes"
   mapped[tokens %in% negative] <- "No"
-
-  if (used_fallback) {
-    warning(
-      "Unable to infer positive/negative classes from values. ",
-      "Coercing ", sQuote(negative[1]), " to 'No' and ",
-      sQuote(positive[1]), " to 'Yes'. ",
-      "Supply `positive`/`negative` to override.",
-      call. = FALSE
-    )
-  }
 
   unmapped <- which(!is.na(tokens) & is.na(mapped))
   if (length(unmapped)) {
