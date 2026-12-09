@@ -81,3 +81,45 @@ test_that("directions can override a subset of the metrics", {
                "acu")
   expect_error(build_objectives("auc", directions = "minimize"), "named")
 })
+
+test_that("min_metric_constraint builds a usable constraint", {
+  constraint <- min_metric_constraint("auc", 0.7)
+  expect_type(constraint, "list")
+  expect_true(all(c("label", "fun") %in% names(constraint)))
+  expect_match(constraint$label, "auc")
+
+  truth <- factor(rep(c("No", "Yes"), each = 10), levels = c("No", "Yes"))
+  separating <- c(seq(0.05, 0.4, length.out = 10),
+                  seq(0.6, 0.95, length.out = 10))
+  expect_true(isTRUE(constraint$fun(truth, separating)))
+  expect_false(isTRUE(constraint$fun(truth, rev(separating))))
+
+  expect_error(min_metric_constraint("not_a_metric", 0.5), "not_a_metric")
+})
+
+test_that("every solution of a constrained search satisfies the constraint", {
+  sim <- simulate_expression_data(p = 20, n = 40, k = 2, seed = 21)
+  search <- function(constraints) {
+    optimize_panel(
+      sim$x_list, sim$y_list,
+      objectives = define_objectives(c("auc", "num_features")),
+      max_features = 4, feature_transform = "none", regularized = FALSE,
+      constraints = constraints, algorithm = "NSGA-II",
+      nsga_control = list(popSize = 16, maxiter = 4), seed = 1
+    )
+  }
+
+  unconstrained <- summarize_solutions(search(list()))
+  floor_auc <- stats::median(unconstrained$auc)
+  constrained <- search(list(min_metric_constraint("auc", floor_auc)))
+  expect_true(all(summarize_solutions(constrained)$auc >= floor_auc))
+  stored <- control_parameters(constrained)$constraints
+  expect_length(stored, 1L)
+  expect_match(stored, "auc")
+
+  # A constraint nothing can meet is reported as such, by name
+  expect_error(
+    search(list(min_metric_constraint("auc", 0.9999))),
+    "constraints.*auc"
+  )
+})

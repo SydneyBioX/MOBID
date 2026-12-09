@@ -40,7 +40,11 @@ NULL
 #'   (default `3`).
 #' @param scoring Scoring method. `"ratio"` (default) uses
 #'   `discrimination / (alpha_norm + epsilon)`; `"composite_z"` uses
-#'   `z(discrimination) + z(-alpha_norm)`.
+#'   `z(discrimination) + z(-alpha_norm)`. `discrimination` is the absolute
+#'   t-statistic of the outcome and `alpha_norm` is the length of the
+#'   feature's loadings on the unwanted factors, in units of its residual
+#'   standard deviation, so that neither depends on the scale the feature is
+#'   measured on.
 #' @param epsilon Small constant added to alpha_norm denominator in ratio
 #'   scoring (default `0.01`).
 #' @param ebayes If `TRUE` (default), apply empirical Bayes variance shrinkage

@@ -155,7 +155,61 @@ register_metric <- function(name, fun,
 
 #' List registered metric functions.
 #'
-#' @return Named list of metric registrations (`fun`, `direction`, `label`).
+#' Returns every metric that can be named in [define_objectives()],
+#' [build_objectives()] and [min_metric_constraint()]: the built-in metrics
+#' described below and any added with [register_metric()].
+#'
+#' @section Built-in metrics:
+#' Metrics computed from the predicted probabilities alone:
+#'
+#' | Name | Meaning | Direction | Parameters (default) |
+#' |------|---------|-----------|----------------------|
+#' | `auc` | Area under the ROC curve | maximize | |
+#' | `pauc` | Partial AUC over sensitivities of at least `sens_floor` | maximize | `sens_floor` (0.9), `partial_auc_correct` (`TRUE`: rescaled so that 0.5 is chance and 1 is perfect) |
+#' | `specificity_at_sensitivity` | Highest specificity among thresholds with sensitivity of at least `target_sensitivity` | maximize | `target_sensitivity` (0.9) |
+#' | `sensitivity_at_specificity` | Highest sensitivity among thresholds with specificity of at least `target_specificity` | maximize | `target_specificity` (0.9) |
+#'
+#' Metrics computed after classifying at a cut-off. All take `cutoff_prob`
+#' (0.5) and `cutoff_strategy` (`"fixed"`, `"prevalence"` or `"youden"`),
+#' which are most conveniently set for all of them at once through
+#' [define_objectives()]:
+#'
+#' | Name | Meaning | Direction |
+#' |------|---------|-----------|
+#' | `sensitivity` | True positive rate | maximize |
+#' | `specificity` | True negative rate | maximize |
+#' | `balanced_accuracy` | Mean of sensitivity and specificity | maximize |
+#' | `precision` | Positive predictive value | maximize |
+#' | `npv` | Negative predictive value | maximize |
+#' | `f1` | Harmonic mean of precision and sensitivity | maximize |
+#'
+#' Metrics that compare cohorts. They use the cohort labels that
+#' [optimize_panel()] supplies when the input is a list of cohorts. With a
+#' single cohort `min_cohort_auc` and `max_cohort_brier` reduce to the
+#' overall AUC and Brier score, and the other three are 0:
+#'
+#' | Name | Meaning | Direction |
+#' |------|---------|-----------|
+#' | `min_cohort_auc` | AUC in the cohort where it is lowest | maximize |
+#' | `cohort_auc_gap` | Highest minus lowest per-cohort AUC | minimize |
+#' | `cohort_auc_var` | Variance of the per-cohort AUCs | minimize |
+#' | `max_cohort_brier` | Brier score in the cohort where it is highest | minimize |
+#' | `cohort_leakage` | Share of the variance of the scores explained by cohort within a class (adjusted R-squared, the larger of cases and controls) | minimize |
+#'
+#' The size of the panel:
+#'
+#' | Name | Meaning | Direction |
+#' |------|---------|-----------|
+#' | `num_features` | Number of features that have to be measured | minimize |
+#'
+#' Parameters are set through the `params` argument of [define_objectives()],
+#' for example
+#' `params = list(specificity_at_sensitivity = list(target_sensitivity = 0.95))`.
+#'
+#' @return Named list with one element per metric, each a list with the
+#'   function (`fun`), its `direction`, a `label` and `cutoff_dependent`,
+#'   which says whether the metric depends on a classification cut-off.
+#' @seealso [register_metric()] to add a metric.
 #' @export
 #' @examples
 #' registry <- metric_registry()

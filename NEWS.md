@@ -78,7 +78,10 @@ distributed from GitHub, and several of the changes below alter results.
   feature's overall direction, so a feature whose direction flips between
   cohorts is penalised.
 * `select_ruv_features()` recomputes t-statistics from the moderated
-  variances.
+  variances, and measures a feature's unwanted variation in units of its
+  residual standard deviation. The score previously depended on the scale
+  of each feature, so features with a compressed range dominated the
+  ranking.
 * Features measured in only some cohorts are imputed with the feature's
   median over the cohorts that measured it.
 * `compute_inclusion_frequencies()` counts base features by default.

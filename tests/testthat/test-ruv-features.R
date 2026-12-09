@@ -99,3 +99,37 @@ test_that("both scoring methods produce valid output", {
   expect_true(all(is.finite(result_ratio$scores$score)))
   expect_true(all(is.finite(result_z$scores$score)))
 })
+test_that("the RUV score does not depend on the scale of a feature", {
+  skip_if_not_installed("ruv")
+  sim <- simulate_expression_data(p = 600, n = 50, k = 3, n_informative = 20,
+                                  seed = 11)
+  informative <- sim$metadata$informative_genes
+  null_features <- setdiff(colnames(sim$x_list[[1]]), informative)[1:100]
+
+  # Express 100 uninformative features on a scale a hundred times smaller
+  centre <- colMeans(do.call(rbind, sim$x_list)[, null_features])
+  rescaled <- lapply(sim$x_list, function(x) {
+    x[, null_features] <- sweep(
+      sweep(x[, null_features], 2, centre) * 0.01, 2, centre, "+"
+    )
+    x
+  })
+
+  for (scoring in c("ratio", "composite_z")) {
+    original <- suppressWarnings(
+      select_ruv_features(sim$x_list, sim$y_list, n_features = 50,
+                          scoring = scoring)
+    )
+    compressed <- suppressWarnings(
+      select_ruv_features(rescaled, sim$y_list, n_features = 50,
+                          scoring = scoring)
+    )
+    signals_original <- sum(original$features %in% informative)
+    signals_compressed <- sum(compressed$features %in% informative)
+    expect_gte(signals_original, 15)
+    expect_gte(signals_compressed, signals_original - 2)
+    # 100 of 580 uninformative features were rescaled, so about a sixth of
+    # the uninformative features selected should be among them, not most
+    expect_lt(sum(compressed$features %in% null_features), 20)
+  }
+})

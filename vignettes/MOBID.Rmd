@@ -204,7 +204,7 @@ combined by taking unions or intersections of their results.
 | `select_nonredundant_features()` | relevance, discounted by correlation with features already chosen |
 | `select_ruleout_features()` | specificity at a high target sensitivity |
 | `select_ruv_features()` | differential expression after removing unwanted variation |
-| `select_features_for_ratios()` | pairs of informative and stable features for ratio panels |
+| `select_features_for_ratios()` | informative features and outcome-neutral reference features for ratio panels |
 
 The size of the pool is the main driver of run time and of the risk of
 overfitting in the search; 20 to 50 features is a sensible start for a

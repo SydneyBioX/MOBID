@@ -9,10 +9,28 @@ NULL
 
 #' Select Features for Ratio Construction
 #'
-#' Identifies both highly informative (differentially expressed) features and
-#' features with stable expression across cohorts, supporting ratio-based panel
-#' design. Stability can be measured via precision-weighted inverse t-statistics,
-#' coefficient-of-variation penalties, or inverse t-statistic standard errors.
+#' Returns two sets of features for ratio-based panels: informative features,
+#' which differ between cases and controls, and reference features, which do
+#' not, and can therefore serve as denominators.
+#'
+#' @details
+#' The informative set is the one [select_de_features()] returns. The
+#' reference set, returned as `stable`, holds the features with the least
+#' evidence of a case-control difference in every cohort. The three
+#' `stability_method`s all score a feature from its per-cohort t-statistics
+#' for the outcome and their standard errors: precision-weighted inverse
+#' t-statistics, a penalty on the variability of the t-statistics, or inverse
+#' t-statistics scaled by their standard errors.
+#'
+#' Two consequences follow. "Stable" here means unrelated to the outcome, not
+#' constant between cohorts: a feature whose level differs between cohorts
+#' but not between cases and controls ranks as highly as one that does not
+#' move at all. Use [select_batch_associated_features()] to identify features
+#' that track cohort. And when most features are unrelated to the outcome, as
+#' is usual in omics data, many of them have near-zero t-statistics by chance,
+#' so which of them reach the top of the list varies from one data set to the
+#' next. Treat the reference set as a pool of candidates to be confirmed, for
+#' example with known housekeeping features, rather than as a ranking.
 #'
 #' @param x_list A matrix-like object, `SummarizedExperiment`, or list of such
 #'   objects. Rows represent samples and columns represent features.
@@ -31,8 +49,8 @@ NULL
 #'   One of `"OSP"`, `"Stouffer"`, `"Fisher"`, or `"maxP"`.
 #' @param assay For `SummarizedExperiment` inputs, the assay name or index to
 #'   extract prior to modelling.
-#' @return A list with elements `stable` and `informative`, each containing a
-#'   character vector of feature identifiers.
+#' @return A list with elements `stable` (the reference features) and
+#'   `informative`, each a character vector of feature identifiers.
 #' @export
 #' @inheritSection select_de_features Input scale
 #' @inheritSection select_de_features Selection bias

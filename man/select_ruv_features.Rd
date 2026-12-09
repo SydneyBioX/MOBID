@@ -54,7 +54,11 @@ set by re-running limma on RUV-corrected expression. Default \code{FALSE}.}
 
 \item{scoring}{Scoring method. \code{"ratio"} (default) uses
 \code{discrimination / (alpha_norm + epsilon)}; \code{"composite_z"} uses
-\code{z(discrimination) + z(-alpha_norm)}.}
+\code{z(discrimination) + z(-alpha_norm)}. \code{discrimination} is the absolute
+t-statistic of the outcome and \code{alpha_norm} is the length of the
+feature's loadings on the unwanted factors, in units of its residual
+standard deviation, so that neither depends on the scale the feature is
+measured on.}
 
 \item{epsilon}{Small constant added to alpha_norm denominator in ratio
 scoring (default \code{0.01}).}
