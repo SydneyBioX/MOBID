@@ -189,8 +189,11 @@ ensure_binary_response <- function(y, positive = NULL, negative = NULL) {
 #' @noRd
 .validate_selection_threshold <- function(selection_threshold) {
   if (!identical(selection_threshold, "adaptive")) {
-    st <- suppressWarnings(as.numeric(selection_threshold))
-    if (is.na(st) || st <= 0 || st >= 1) {
+    valid <- is.numeric(selection_threshold) &&
+      length(selection_threshold) == 1L &&
+      !is.na(selection_threshold) &&
+      selection_threshold > 0 && selection_threshold < 1
+    if (!valid) {
       stop(
         "`selection_threshold` must be \"adaptive\" or a numeric value in (0, 1).",
         call. = FALSE

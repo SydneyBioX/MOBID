@@ -7,6 +7,48 @@
 #' @noRd
 NULL
 
+#' Explain an Empty Pareto Front
+#'
+#' Says why none of the final candidates is usable: an objective that
+#' returned a missing or non-finite value, a violated constraint, or a model
+#' that could not be fitted. The three need different remedies, so they are
+#' reported separately.
+#'
+#' @param solutions List of evaluated candidates.
+#' @param objectives Named list of objective specifications.
+#' @return A single string.
+#' @noRd
+.explain_empty_front <- function(solutions, objectives) {
+  scored <- !vapply(solutions, function(sol) is.null(sol$scores), logical(1))
+  if (!any(scored)) {
+    return(paste(
+      "No candidate on the final front could be scored: the model could not",
+      "be fitted for any of them."
+    ))
+  }
+  metric_matrix <- do.call(rbind, lapply(solutions[scored], `[[`, "metrics"))
+  undefined <- names(objectives)[colSums(!is.finite(metric_matrix)) > 0]
+  if (length(undefined)) {
+    return(paste0(
+      "No candidate on the final front could be scored: objective(s) ",
+      paste(sQuote(undefined, FALSE), collapse = ", "),
+      " returned a missing or non-finite value. An objective receives ",
+      "`truth` as a factor with levels \"No\" and \"Yes\" and must return ",
+      "one finite number."
+    ))
+  }
+  violated <- unique(unlist(lapply(solutions[scored], function(sol) {
+    names(sol$constraint_results)[!sol$constraint_results]
+  })))
+  paste0(
+    "No candidate on the final front satisfied the supplied constraints",
+    if (length(violated)) {
+      paste0(" (", paste(violated, collapse = ", "), ")")
+    },
+    ". Consider relaxing them."
+  )
+}
+
 #' Build the Pareto Solutions Data Frame from an NSGA Result
 #'
 #' Shared post-processing for every `fitness_mode` of [optimize_panel()].
@@ -30,16 +72,11 @@ NULL
 #'   columns).
 #' @param objective_directions Named character vector of objective directions,
 #'   passed to `.filter_dominated()`.
-#' @param infeasible_msg Error message used when no solution is feasible.
 #' @return A `data.frame` with `solution_id`, `base_features`/`features` list
 #'   columns, and one column per objective.
 #' @noRd
 .build_pareto_solutions_df <- function(nsga_result, evaluate, objectives,
-                                       objective_directions,
-                                       infeasible_msg = paste(
-    "No candidate on the final front could be scored and satisfied the",
-    "supplied constraints."
-  )) {
+                                       objective_directions) {
   # Filter to Pareto-optimal solutions (front rank == 1). rmoo returns the full
   # population; a single solution comes back as a vector, so re-matrixify.
   optimal_idx <- which(nsga_result@front == 1)
@@ -58,7 +95,7 @@ NULL
     isTRUE(sol$feasible) && all(is.finite(sol$metrics))
   }, logical(1))
   if (!any(feasible_vec)) {
-    stop(infeasible_msg, call. = FALSE)
+    stop(.explain_empty_front(solutions, objectives), call. = FALSE)
   }
   solutions <- solutions[feasible_vec]
 

@@ -156,8 +156,10 @@ select_nonredundant_features <- function(x_list,
   abs_t <- abs(fit$t[, "labelYes"])
   names(abs_t) <- colnames(x_pool)
 
-  max_t <- suppressWarnings(max(abs_t, na.rm = TRUE))
-  if (!is.finite(max_t) || max_t == 0) {
+  # max() of an all-NA vector warns and returns -Inf; take the maximum of the
+  # finite statistics, with 0 when there are none.
+  max_t <- max(abs_t[is.finite(abs_t)], 0)
+  if (max_t == 0) {
     stop(
       "No feature shows any case/control difference, so relevance is ",
       "undefined. Check that cases and controls are not confounded with cohort.",

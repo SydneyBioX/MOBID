@@ -323,7 +323,7 @@ Features that recur across the front are better candidates for an assay
 than features that appear once.
 
 ```{r stability}
-analyze_feature_stability(result, feature_type = "base_features")
+analyze_feature_stability(result)
 ```
 
 ## Has the search converged? {#convergence}

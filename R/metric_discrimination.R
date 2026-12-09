@@ -23,10 +23,6 @@ NULL
 #' @return A `pROC::roc` object.
 #' @noRd
 .build_roc <- function(truth, scores, positive = "Yes") {
-  if (!requireNamespace("pROC", quietly = TRUE)) {
-    stop("The 'pROC' package is required for ROC-based metrics. ",
-         "Install it via install.packages('pROC').", call. = FALSE)
-  }
   pROC::roc(
     response = truth,
     predictor = scores,

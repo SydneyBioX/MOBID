@@ -16,8 +16,13 @@ register_metric(
 \arguments{
 \item{name}{Unique identifier for the metric.}
 
-\item{fun}{Function implementing the metric. Must accept at least the arguments
-\code{truth}, \code{scores}, and \code{selected}.}
+\item{fun}{Function implementing the metric. It is called with \code{truth}
+(a factor with levels \code{"No"} and \code{"Yes"}, \code{"Yes"} being the positive
+class), \code{scores} (the predicted probabilities of \code{"Yes"}) and \code{selected}
+(the features of the candidate panel). Further arguments, such as the
+cohort labels \code{cohort}, are passed by name, so the function should
+accept \code{...}. It must return one finite number; a candidate for which it
+returns \code{NA} or \code{NaN} is treated as infeasible.}
 
 \item{direction}{Either \code{"maximize"} or \code{"minimize"}.}
 

@@ -570,11 +570,7 @@ optimize_panel <- function(x, y,
   # Extract the Pareto front, re-evaluate, drop infeasible/dominated solutions,
   # and assemble the wide-format solutions data frame.
   solutions_df <- .build_pareto_solutions_df(
-    nsga_result, fitness_fn$evaluate, objectives, objective_directions,
-    infeasible_msg = paste(
-      "No candidate on the final front could be scored and satisfied the",
-      "supplied constraints. Consider relaxing them."
-    )
+    nsga_result, fitness_fn$evaluate, objectives, objective_directions
   )
 
   # Build control parameters to store

@@ -5,20 +5,18 @@
 \alias{print.FeatureStabilityResult}
 \title{Analyze Feature Selection Stability Across Pareto Solutions}
 \usage{
-analyze_feature_stability(
-  result,
-  feature_type = c("features", "base_features")
-)
+analyze_feature_stability(result, feature_type = NULL)
 
 \method{print}{FeatureStabilityResult}(x, n = 6L, ...)
 }
 \arguments{
 \item{result}{An \code{OptimizationResult} or \code{\link{BiomarkerPanelResult}}.}
 
-\item{feature_type}{One of \code{"features"} (default) or \code{"base_features"}.
-When \code{"base_features"}, counts original gene names rather than transformed
-feature names (e.g. pairwise ratios). Only supported for
-\code{OptimizationResult} input.}
+\item{feature_type}{\code{"base_features"} counts the measured features of
+each panel; \code{"features"} counts the transformed model terms (for example
+pairwise differences). The default, \code{NULL}, is \code{"base_features"} for an
+\code{OptimizationResult}, as in \code{\link[=compute_inclusion_frequencies]{compute_inclusion_frequencies()}}, and
+\code{"features"} for a \code{BiomarkerPanelResult}, which stores no other kind.}
 
 \item{x}{A \code{FeatureStabilityResult}.}
 
@@ -54,7 +52,7 @@ opt <- optimize_panel(
     algorithm = "NSGA-II", nsga_control = list(popSize = 12, maxiter = 3),
     seed = 1
 )
-stability <- analyze_feature_stability(opt, feature_type = "base_features")
+stability <- analyze_feature_stability(opt)
 head(stability$frequencies)
 stability$mean_jaccard
 }

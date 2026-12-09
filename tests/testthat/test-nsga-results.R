@@ -66,3 +66,48 @@ test_that("distinct non-dominated panels are all retained", {
   expect_equal(nrow(df), 3L)
   expect_equal(df$num_features, c(1, 2, 3))
 })
+
+test_that("an empty front says what went wrong", {
+  objectives <- list(auc = list(), my_metric = list())
+  candidate <- function(metrics, constraints = logical(0), scores = 0.5) {
+    list(scores = scores, metrics = metrics, constraint_results = constraints,
+         feasible = length(constraints) == 0L || all(constraints))
+  }
+
+  undefined <- list(candidate(c(auc = 0.8, my_metric = NaN)),
+                    candidate(c(auc = 0.7, my_metric = NA)))
+  msg <- .explain_empty_front(undefined, objectives)
+  expect_match(msg, "my_metric", fixed = TRUE)
+  expect_match(msg, "missing or non-finite")
+  expect_no_match(msg, "constraints")
+
+  violated <- list(candidate(c(auc = 0.8, my_metric = 1),
+                             constraints = c("auc >= 0.99" = FALSE)))
+  msg <- .explain_empty_front(violated, objectives)
+  expect_match(msg, "auc >= 0.99", fixed = TRUE)
+  expect_match(msg, "relaxing")
+
+  unfitted <- list(candidate(c(auc = NA_real_, my_metric = NA_real_),
+                             scores = NULL))
+  expect_match(.explain_empty_front(unfitted, objectives),
+               "model could not be fitted")
+})
+
+test_that("a custom objective that returns NaN is named in the error", {
+  dat <- simulate_expression_data(p = 10, n = 30, k = 2, seed = 4)
+  register_metric(
+    "always_nan", function(truth, scores, selected = NULL, ...) NaN,
+    direction = "maximize", overwrite = TRUE
+  )
+  on.exit(rm("always_nan", envir = MOBID:::.metric_registry), add = TRUE)
+  expect_error(
+    optimize_panel(
+      dat$x_list, dat$y_list,
+      objectives = define_objectives(c("always_nan", "num_features")),
+      algorithm = "NSGA-II",
+      nsga_control = list(popSize = 12, maxiter = 2),
+      seed = 1
+    ),
+    "always_nan"
+  )
+})

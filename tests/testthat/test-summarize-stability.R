@@ -156,3 +156,18 @@ test_that("analyze_feature_stability with base_features on OptimizationResult", 
   expect_equal(stability$jaccard_matrix[1, 2], 3/4, tolerance = 1e-10)
   expect_equal(stability$jaccard_matrix[2, 3], 1.0, tolerance = 1e-10)
 })
+
+test_that("analyze_feature_stability counts measured features by default", {
+  opt <- .make_mock_optimization_result()
+  by_default <- analyze_feature_stability(opt)
+  explicit <- analyze_feature_stability(opt, feature_type = "base_features")
+
+  expect_identical(by_default$frequencies, explicit$frequencies)
+  expect_identical(
+    by_default$frequencies,
+    compute_inclusion_frequencies(list(opt))
+  )
+  terms <- analyze_feature_stability(opt, feature_type = "features")
+  expect_false(identical(terms$frequencies$feature,
+                         by_default$frequencies$feature))
+})

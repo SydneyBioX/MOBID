@@ -103,8 +103,13 @@ NULL
 #' Register a metric function.
 #'
 #' @param name Unique identifier for the metric.
-#' @param fun Function implementing the metric. Must accept at least the arguments
-#'   `truth`, `scores`, and `selected`.
+#' @param fun Function implementing the metric. It is called with `truth`
+#'   (a factor with levels `"No"` and `"Yes"`, `"Yes"` being the positive
+#'   class), `scores` (the predicted probabilities of `"Yes"`) and `selected`
+#'   (the features of the candidate panel). Further arguments, such as the
+#'   cohort labels `cohort`, are passed by name, so the function should
+#'   accept `...`. It must return one finite number; a candidate for which it
+#'   returns `NA` or `NaN` is treated as infeasible.
 #' @param direction Either `"maximize"` or `"minimize"`.
 #' @param label Human-readable name.
 #' @param cutoff_dependent Logical; if `TRUE`, the metric depends on a probability

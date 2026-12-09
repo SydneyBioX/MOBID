@@ -17,10 +17,11 @@ NULL
 #' [`BiomarkerPanelResult`] (legacy path).
 #'
 #' @param result An `OptimizationResult` or [`BiomarkerPanelResult`].
-#' @param feature_type One of `"features"` (default) or `"base_features"`.
-#'   When `"base_features"`, counts original gene names rather than transformed
-#'   feature names (e.g. pairwise ratios). Only supported for
-#'   `OptimizationResult` input.
+#' @param feature_type `"base_features"` counts the measured features of
+#'   each panel; `"features"` counts the transformed model terms (for example
+#'   pairwise differences). The default, `NULL`, is `"base_features"` for an
+#'   `OptimizationResult`, as in [compute_inclusion_frequencies()], and
+#'   `"features"` for a `BiomarkerPanelResult`, which stores no other kind.
 #' @return A list with S3 class `"FeatureStabilityResult"`, which has a
 #'   `print()` method and is the input of [plot_feature_stability()]. It
 #'   contains:
@@ -43,15 +44,17 @@ NULL
 #'     algorithm = "NSGA-II", nsga_control = list(popSize = 12, maxiter = 3),
 #'     seed = 1
 #' )
-#' stability <- analyze_feature_stability(opt, feature_type = "base_features")
+#' stability <- analyze_feature_stability(opt)
 #' head(stability$frequencies)
 #' stability$mean_jaccard
-analyze_feature_stability <- function(result,
-                                      feature_type = c("features",
-                                                       "base_features")) {
-  feature_type <- match.arg(feature_type)
+analyze_feature_stability <- function(result, feature_type = NULL) {
+  is_optimization <- inherits(result, "OptimizationResult")
+  feature_type <- match.arg(
+    feature_type %||% if (is_optimization) "base_features" else "features",
+    c("base_features", "features")
+  )
 
-  if (inherits(result, "OptimizationResult")) {
+  if (is_optimization) {
     solution_features <- .extract_optimization_features(result, feature_type)
   } else if (inherits(result, "BiomarkerPanelResult")) {
     if (feature_type == "base_features") {
