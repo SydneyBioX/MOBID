@@ -3,7 +3,6 @@
 ^\.RData$
 ^\.gitignore$
 ^data-raw$
-^NEWS\.md$
 ^README\.md$
 ^\.git$
 ^\.Rproj.user$

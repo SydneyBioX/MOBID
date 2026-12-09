@@ -5,6 +5,7 @@
 #' rate (FPR) or false negative rate (FNR) at a specified level alpha.
 #'
 #' @name np_fit
+#' @noRd
 NULL
 
 #' Fit a Neyman-Pearson Panel from Optimization Results

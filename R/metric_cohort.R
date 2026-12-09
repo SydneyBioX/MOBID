@@ -4,6 +4,7 @@
 #' worst-case performance, cohort gaps, and transferability metrics.
 #'
 #' @name metric_cohort
+#' @noRd
 NULL
 
 # -----------------------------------------------------------------------------

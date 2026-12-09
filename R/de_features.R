@@ -4,6 +4,7 @@
 #' downstream optimization and ratio-construction workflows.
 #'
 #' @name de_features
+#' @noRd
 NULL
 
 #' Select Top Differentially Expressed Features

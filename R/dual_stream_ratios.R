@@ -4,6 +4,7 @@
 #' and denominator (batch-proxy) gene sets.
 #'
 #' @name dual_stream_ratios
+#' @noRd
 NULL
 
 #' Construct Dual-Stream Ratio Features

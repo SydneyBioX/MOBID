@@ -16,7 +16,7 @@ weighted_variance(object)
 List with \code{sensitivity} and \code{specificity} variance values.
 }
 \description{
-Retrieve inverse sample-size weighted variance of sensitivity and specificity
+Retrieve the sample-size weighted variance of sensitivity and specificity
 across cohorts from a \code{TransferablePanelResult} object.
 }
 \section{Methods (by class)}{

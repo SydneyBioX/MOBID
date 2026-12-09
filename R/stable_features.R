@@ -4,6 +4,7 @@
 #' using metrics based on t-statistic variability across cohorts.
 #'
 #' @name feature_stability
+#' @noRd
 NULL
 
 #' Select Features for Ratio Construction

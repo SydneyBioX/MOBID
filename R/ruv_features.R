@@ -5,6 +5,7 @@
 #' sensitivity to unwanted variation factors.
 #'
 #' @name ruv_features
+#' @noRd
 NULL
 
 #' Select Features via RUV-4 Dual-Objective Scoring

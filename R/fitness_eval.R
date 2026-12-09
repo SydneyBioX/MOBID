@@ -125,33 +125,68 @@ NULL
     feature_transform = feature_transform
   )
   objective_cache <- .new_fitness_cache()
+  n_objectives <- length(objectives)
+
+  # Candidates that cannot be scored are counted here and reported once by
+  # optimize_panel() after the search, instead of aborting a long run.
+  failures <- new.env(parent = emptyenv())
+  failures$n <- 0L
+  failures$first <- NULL
 
   finalize <- function(evaluate_candidate) {
-    evaluate_single <- function(decision_vec = NULL, selection = NULL) {
-      evaluated <- evaluate_candidate(decision_vec = decision_vec,
-                                      selection = selection)
-      if (length(constraint_specs) && !evaluated$feasible) {
-        return(rep(.FITNESS_PENALTY, length(objectives)))
+    # Contain per-candidate errors: a panel whose model cannot be fitted is
+    # infeasible, not a reason to lose the whole search.
+    safe_evaluate <- function(decision_vec = NULL, selection = NULL) {
+      if (is.null(selection)) {
+        selection <- panel_selector(decision_vec)
+      }
+      tryCatch(
+        evaluate_candidate(selection = selection),
+        error = function(e) {
+          failures$n <- failures$n + 1L
+          if (is.null(failures$first)) {
+            failures$first <- conditionMessage(e)
+          }
+          transformed <- tryCatch(transform_panel(selection$base_features),
+                                  error = function(e2) NULL)
+          list(
+            base_features = selection$base_features,
+            features = transformed$features %||% selection$base_features,
+            scores = NULL,
+            metrics = setNames(rep(NA_real_, n_objectives), names(objectives)),
+            constraint_results = logical(0),
+            feasible = FALSE
+          )
+        }
+      )
+    }
+
+    # A candidate with any undefined metric (for example precision when no
+    # sample is called positive) is penalised on every objective. Penalising
+    # only the undefined one would leave it non-dominated on the others.
+    evaluate_single <- function(selection) {
+      evaluated <- safe_evaluate(selection = selection)
+      if (!isTRUE(evaluated$feasible) ||
+          !all(is.finite(evaluated$metrics))) {
+        return(rep(.FITNESS_PENALTY, n_objectives))
       }
       .convert_metrics_to_objectives(evaluated$metrics, objective_directions,
                                      penalty = .FITNESS_PENALTY)
     }
 
-    # rmoo fitness: receives a matrix (rows = individuals) or a single vector;
+    # rmoo calls the fitness function with one decision vector at a time;
     # `...` absorbs extra arguments rmoo passes (e.g. reference_dirs).
     wrapper <- function(x, ...) {
       .evaluate_fitness_population(
         x = x,
         selector = panel_selector,
-        evaluate_selection = function(selection) {
-          evaluate_single(selection = selection)
-        },
-        n_objectives = length(objectives),
+        evaluate_selection = evaluate_single,
+        n_objectives = n_objectives,
         cache = objective_cache
       )
     }
 
-    list(wrapper = wrapper, evaluate = evaluate_candidate)
+    list(wrapper = wrapper, evaluate = safe_evaluate, failures = failures)
   }
 
   list(

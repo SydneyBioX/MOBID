@@ -282,7 +282,7 @@ setMethod(
 #' @slot np_delta Tolerance parameter for NP threshold selection.
 #' @slot per_cohort_metrics Data frame with per-cohort performance metrics.
 #' @slot weighted_variance List containing sensitivity and specificity variance
-#'   (inverse sample-size weighted across cohorts).
+#'   (sample-size weighted across cohorts).
 #' @slot partition_info List containing partition sizes and ratios.
 #' @export
 setClass(
@@ -340,7 +340,7 @@ setMethod(
 
 #' Weighted Variance Accessor
 #'
-#' Retrieve inverse sample-size weighted variance of sensitivity and specificity
+#' Retrieve the sample-size weighted variance of sensitivity and specificity
 #' across cohorts from a `TransferablePanelResult` object.
 #'
 #' @param object A `TransferablePanelResult`.
@@ -357,3 +357,246 @@ setMethod(
     object@weighted_variance
   }
 )
+
+# ---------------------------------------------------------------------------
+# show() methods
+# ---------------------------------------------------------------------------
+
+#' Format a Feature List for Display
+#'
+#' @param x Character vector of feature names.
+#' @param max_show Maximum number of names printed before truncating.
+#' @return A single string such as `"a, b, c, ... (7 in total)"`.
+#' @noRd
+.show_features <- function(x, max_show = 6L) {
+  if (!length(x)) {
+    return("none")
+  }
+  shown <- paste(utils::head(x, max_show), collapse = ", ")
+  if (length(x) > max_show) {
+    shown <- paste0(shown, ", ... (", length(x), " in total)")
+  }
+  shown
+}
+
+#' Format a Named Numeric Vector for Display
+#'
+#' @param x Named numeric vector.
+#' @return A single string such as `"auc = 0.91, num_features = 4"`.
+#' @noRd
+.show_named_numeric <- function(x) {
+  if (!length(x)) {
+    return("none")
+  }
+  values <- vapply(x, function(v) format(signif(v, 3)), character(1))
+  paste0(names(x), " = ", values, collapse = ", ")
+}
+
+#' Data and Settings Stored on an Optimization Result
+#'
+#' Accessors for the data and settings an `OptimizationResult` carries, so
+#' that downstream code does not need to reach into slots.
+#'
+#' * `training_data()` returns the samples the search was run on (train and
+#'   validation partitions pooled), restricted to the feature pool and before
+#'   any feature transform.
+#' * `heldout_data()` returns the held-out partition, which exists only when
+#'   [optimize_panel()] was called with `train_ratio + val_ratio < 1`. These
+#'   samples played no part in the search.
+#' * `feature_pool()` returns the names of the base features that were
+#'   searched.
+#' * `control_parameters()` returns the settings of the run (algorithm,
+#'   feature transform, fitness mode, objectives and so on).
+#'
+#' @param object An `OptimizationResult`.
+#' @return `training_data()` and `heldout_data()` return a list with elements
+#'   `x` (numeric matrix, samples in rows), `y` (factor with levels `"No"` and
+#'   `"Yes"`) and `cohort` (factor); `heldout_data()` returns `NULL` when there
+#'   is no held-out partition. `feature_pool()` returns a character vector and
+#'   `control_parameters()` a named list.
+#' @examples
+#' sim <- simulate_expression_data(p = 30, n = 60, k = 2, seed = 1)
+#' result <- optimize_panel(
+#'     sim$x_list, sim$y_list,
+#'     objectives = define_objectives(c("auc", "num_features")),
+#'     max_features = 3, feature_transform = "none", regularized = FALSE,
+#'     algorithm = "NSGA-II", nsga_control = list(popSize = 12, maxiter = 3),
+#'     train_ratio = 0.7, seed = 1
+#' )
+#' str(training_data(result), max.level = 1)
+#' table(heldout_data(result)$y)
+#' head(feature_pool(result))
+#' control_parameters(result)$fitness_mode
+#' @name OptimizationResult-accessors
+#' @aliases training_data heldout_data feature_pool control_parameters
+NULL
+
+#' @rdname OptimizationResult-accessors
+#' @export
+setGeneric("training_data", function(object) standardGeneric("training_data"))
+
+#' @rdname OptimizationResult-accessors
+#' @export
+setMethod("training_data", "OptimizationResult", function(object) {
+  list(
+    x = object@aggregated_x,
+    y = object@aggregated_y,
+    cohort = object@aggregated_cohort
+  )
+})
+
+#' @rdname OptimizationResult-accessors
+#' @export
+setGeneric("heldout_data", function(object) standardGeneric("heldout_data"))
+
+#' @rdname OptimizationResult-accessors
+#' @export
+setMethod("heldout_data", "OptimizationResult", function(object) {
+  control <- object@control
+  if (is.null(control$heldout_x) || is.null(control$heldout_y)) {
+    return(NULL)
+  }
+  list(
+    x = control$heldout_x,
+    y = control$heldout_y,
+    cohort = control$heldout_cohort
+  )
+})
+
+#' @rdname OptimizationResult-accessors
+#' @export
+setGeneric("feature_pool", function(object) standardGeneric("feature_pool"))
+
+#' @rdname OptimizationResult-accessors
+#' @export
+setMethod("feature_pool", "OptimizationResult", function(object) {
+  object@feature_pool
+})
+
+#' @rdname OptimizationResult-accessors
+#' @export
+setGeneric("control_parameters",
+           function(object) standardGeneric("control_parameters"))
+
+#' @rdname OptimizationResult-accessors
+#' @export
+setMethod("control_parameters", "OptimizationResult", function(object) {
+  object@control
+})
+
+#' Show Methods for MOBID Result Classes
+#'
+#' Compact summaries printed when a result object is displayed at the
+#' console. Use the accessors (for example [solutions()], [panel_metrics()],
+#' [np_threshold()]) to retrieve the underlying values.
+#'
+#' @param object An `OptimizationResult`, `BiomarkerPanelResult` or
+#'   `TransferablePanelResult`.
+#' @return `NULL`, invisibly. Called for the side effect of printing.
+#' @name show-methods
+#' @aliases show,OptimizationResult-method show,BiomarkerPanelResult-method
+#'   show,TransferablePanelResult-method
+#' @examples
+#' sim <- simulate_expression_data(p = 40, n = 40, k = 2, seed = 1)
+#' pool <- colnames(sim$x_list[[1]])[seq_len(8)]
+#' result <- optimize_panel(
+#'   sim$x_list, sim$y_list,
+#'   objectives = define_objectives(c("auc", "num_features")),
+#'   feature_pool = pool, feature_transform = "none", max_features = 3,
+#'   algorithm = "NSGA-II", nsga_control = list(popSize = 8, maxiter = 2)
+#' )
+#' result
+#' fit_panel(result)
+NULL
+
+#' @rdname show-methods
+#' @importFrom methods show
+#' @export
+setMethod("show", "OptimizationResult", function(object) {
+  sol <- object@solutions
+  control <- object@control
+  sig <- object@training_signature
+  directions <- control$objective_directions
+
+  cat("OptimizationResult\n")
+  sizes <- lengths(sol$base_features)
+  size_txt <- if (!length(sizes)) {
+    ""
+  } else if (min(sizes) == max(sizes)) {
+    sprintf(" (%d base features each)", min(sizes))
+  } else {
+    sprintf(" (%d to %d base features each)", min(sizes), max(sizes))
+  }
+  cat("  Solutions:    ", nrow(sol), " Pareto-optimal panel",
+      if (nrow(sol) != 1L) "s", size_txt, "\n", sep = "")
+  if (length(directions)) {
+    cat("  Objectives:   ",
+        paste0(names(directions), " (", directions, ")", collapse = ", "),
+        "\n", sep = "")
+  }
+  cat("  Search:       ", control$algorithm %||% "NSGA",
+      ", fitness mode '", control$fitness_mode %||% "unknown", "'\n", sep = "")
+  cat("  Feature pool: ", length(object@feature_pool),
+      " base features, transform '", control$feature_transform %||% "none",
+      "'\n", sep = "")
+  if (!is.null(sig$n)) {
+    balance <- sig$class_balance
+    cat("  Training:     ", sig$n, " samples (",
+        paste0(names(balance), ": ", as.integer(balance), collapse = ", "),
+        ") in ", sig$num_cohorts %||% 1L, " cohort",
+        if (!identical(sig$num_cohorts, 1L)) "s", "\n", sep = "")
+  }
+  n_heldout <- length(control$heldout_y)
+  cat("  Held out:     ",
+      if (n_heldout) paste(n_heldout, "samples") else "none", "\n", sep = "")
+  history <- object@history
+  if (is.data.frame(history) && nrow(history)) {
+    cat("  History:      ", length(unique(history$generation)),
+        " generations recorded\n", sep = "")
+  }
+  cat("Use summarize_solutions() to inspect the panels and fit_panel() to ",
+      "fit one.\n", sep = "")
+  invisible(NULL)
+})
+
+#' @rdname show-methods
+#' @export
+setMethod("show", "BiomarkerPanelResult", function(object) {
+  control <- object@control
+  training <- object@training_data
+
+  cat(class(object)[1L], "\n", sep = "")
+  cat("  Base features (", length(object@base_features), "): ",
+      .show_features(object@base_features), "\n", sep = "")
+  transform <- control$feature_transform %||% "none"
+  if (!identical(transform, "none")) {
+    cat("  Model features (", length(object@features), ", transform '",
+        transform, "'): ", .show_features(object@features, 3L), "\n",
+        sep = "")
+  }
+  cat("  Model:        ", paste(class(object@model), collapse = "/"), "\n",
+      sep = "")
+  if (!is.null(training$n)) {
+    cat("  Training:     ", training$n, " samples in ",
+        training$num_cohorts %||% 1L, " cohort",
+        if (!identical(training$num_cohorts, 1L)) "s", "\n", sep = "")
+  }
+  cat("  Metrics:      ", .show_named_numeric(object@metrics), "\n", sep = "")
+  invisible(NULL)
+})
+
+#' @rdname show-methods
+#' @export
+setMethod("show", "TransferablePanelResult", function(object) {
+  methods::callNextMethod()
+  cat("  NP threshold: ", format(signif(object@np_threshold, 4)),
+      " (alpha = ", format(object@np_alpha), ", delta = ",
+      format(object@np_delta), ")\n", sep = "")
+  per_cohort <- object@per_cohort_metrics
+  if (nrow(per_cohort)) {
+    cat("  Held-out performance in ", nrow(per_cohort), " cohort",
+        if (nrow(per_cohort) != 1L) "s",
+        "; see per_cohort_metrics()\n", sep = "")
+  }
+  invisible(NULL)
+})

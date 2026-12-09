@@ -65,19 +65,101 @@ test_that("fast binomial glm predictions match glm for no-cohort and cohort case
     cohort_new = cohort_new,
     predict_cohort = "observed"
   )
-  expect_equal(pred_fast_cohort, pred_glm_cohort, tolerance = 1e-10)
+  # The cohort coding differs (sum-to-zero vs treatment) but spans the same
+  # space, so observed-cohort predictions agree with glm().
+  expect_equal(pred_fast_cohort, pred_glm_cohort, tolerance = 1e-8)
+
+  # Cohort-agnostic prediction is the mean of the per-cohort linear
+  # predictors, and the stored model agrees with the fast path.
+  eta_by_cohort <- vapply(levels(cohort_train), function(lv) {
+    df_new$.cohort <- factor(lv, levels = levels(cohort_train))
+    as.numeric(stats::predict(fit_cohort, newdata = df_new, type = "link"))
+  }, numeric(n_new))
+  pred_mean_cohort <- stats::plogis(rowMeans(eta_by_cohort))
 
   stored_fit <- .fit_final_model(x_train, truth, cohort_train)
-  pred_reference <- .predict_panel_model(stored_fit, x_new, cohort = cohort_new)
-  pred_fast_reference <- .fit_predict_binomial_glm(
+  pred_stored <- .predict_panel_model(stored_fit, x_new, cohort = cohort_new)
+  pred_fast_average <- .fit_predict_binomial_glm(
     x_train = x_train,
     truth = truth,
     x_new = x_new,
     cohort_train = cohort_train,
     cohort_new = cohort_new,
-    predict_cohort = "reference"
+    predict_cohort = "average"
   )
-  expect_equal(pred_fast_reference, pred_reference, tolerance = 1e-10)
+  expect_equal(pred_fast_average, pred_mean_cohort, tolerance = 1e-8)
+  expect_equal(pred_stored, pred_mean_cohort, tolerance = 1e-8)
+})
+
+test_that("cohort-agnostic predictions do not depend on cohort labels", {
+  set.seed(77)
+  n <- 90L
+  x <- matrix(rnorm(n * 3L), nrow = n,
+              dimnames = list(NULL, c("a", "b", "c")))
+  cohort <- rep(c("A", "B", "C"), each = n / 3L)
+  # Cohort-specific intercept shifts, so the reference level matters.
+  eta <- x[, "a"] - x[, "b"] + c(A = -1.5, B = 0, C = 1.5)[cohort]
+  truth <- factor(ifelse(stats::rbinom(n, 1L, stats::plogis(eta)) == 1L,
+                         "Yes", "No"), levels = c("No", "Yes"))
+  x_new <- matrix(rnorm(30L), nrow = 10L, dimnames = list(NULL, colnames(x)))
+  relabel <- c(A = "Z", B = "M", C = "D")
+  cohort_renamed <- unname(relabel[cohort])
+
+  glm_pred <- function(coh) {
+    .fit_predict_binomial_glm(x, truth, x_new, cohort_train = coh,
+                              predict_cohort = "average")
+  }
+  expect_equal(glm_pred(cohort), glm_pred(cohort_renamed), tolerance = 1e-8)
+
+  stored_pred <- function(coh, fit_fun) {
+    .predict_panel_model(fit_fun(x, truth, coh), x_new)
+  }
+  expect_equal(stored_pred(cohort, .fit_final_model),
+               stored_pred(cohort_renamed, .fit_final_model),
+               tolerance = 1e-8)
+  # Coordinate descent visits the cohort columns in a different order, so
+  # the penalised fit agrees to solver tolerance rather than exactly.
+  expect_equal(stored_pred(cohort, .fit_final_model_regularized),
+               stored_pred(cohort_renamed, .fit_final_model_regularized),
+               tolerance = 0.02)
+})
+
+test_that("regularized fits are deterministic and leave the RNG untouched", {
+  set.seed(5)
+  x <- matrix(rnorm(60L * 4L), nrow = 60L,
+              dimnames = list(NULL, paste0("g", 1:4)))
+  truth <- factor(rep(c("No", "Yes"), 30L), levels = c("No", "Yes"))
+  set.seed(1)
+  state <- .Random.seed
+  fit1 <- .fit_final_model_regularized(x, truth)
+  expect_identical(.Random.seed, state)
+  set.seed(2)
+  fit2 <- .fit_final_model_regularized(x, truth)
+  expect_identical(fit1$lambda.min, fit2$lambda.min)
+  expect_identical(.predict_panel_model(fit1, x), .predict_panel_model(fit2, x))
+})
+
+test_that("CV folds spread small cohorts and unseen cohorts do not crash", {
+  set.seed(3)
+  y <- factor(rep(c("No", "Yes"), 41L), levels = c("No", "Yes"))
+  cohort <- c(rep("big1", 40L), rep("big2", 40L), rep("pilot", 2L))
+  for (i in 1:20) {
+    folds <- .create_stratified_folds(y, 5L, cohort)
+    expect_equal(sort(unique(folds)), 1:5)
+    expect_true(max(table(folds)) - min(table(folds)) <= 1L)
+    # The two pilot samples are different classes, so different strata.
+    expect_true(all(table(folds, y) >= 7L))
+  }
+  x <- matrix(rnorm(82L * 3L), nrow = 82L,
+              dimnames = list(NULL, c("a", "b", "c")))
+  folds <- .create_stratified_folds(y, 5L, cohort)
+  # Force the whole pilot cohort into one test fold.
+  folds[cohort == "pilot"] <- 1L
+  for (regularized in c(FALSE, TRUE)) {
+    scores <- .compute_cv_scores(x, y, folds, cohort = cohort,
+                                 regularized = regularized, alpha = 0.5)
+    expect_true(all(is.finite(scores)))
+  }
 })
 
 .make_cache_test_data <- function() {
@@ -236,7 +318,7 @@ test_that("validation fitness cache handles unregularized pairwise ratios", {
   expect_equal(fit$wrapper(pop), values, tolerance = 1e-10)
 })
 
-test_that("rotating validation cache keys are split-specific and batch-consistent", {
+test_that("repeated validation scores every call on all splits", {
   set.seed(3003)
   pool_x <- matrix(rnorm(24L * 3L), nrow = 24L)
   colnames(pool_x) <- paste0("g", 1:3)
@@ -280,9 +362,11 @@ test_that("rotating validation cache keys are split-specific and batch-consisten
     c(0.9, 0.1, 0.2),
     c(0.1, 0.9, 0.2)
   )
-  first <- fit$wrapper(pop)
-  second <- fit$wrapper(pop)
-
-  expect_equal(first[, 1], c(-2, -2))
-  expect_equal(second[, 1], c(-4, -4))
+  # rmoo calls the fitness function with one individual at a time. The
+  # validation folds hold 2 and 4 "Yes" samples, so the mean over both splits
+  # is 3 for every individual on every call.
+  calls <- vapply(c(1L, 2L, 1L, 2L, 2L), function(i) fit$wrapper(pop[i, ]),
+                  numeric(1))
+  expect_equal(calls, rep(-3, 5L))
+  expect_equal(unname(fit$evaluate(pop[1L, ])$metrics), 3)
 })

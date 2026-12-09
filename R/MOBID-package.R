@@ -14,6 +14,8 @@
 #'   `plot_pareto_front`).
 #'
 #' @keywords internal
+#' @useDynLib MOBID, .registration = TRUE
+#' @importFrom Rcpp sourceCpp
 #' @importFrom methods new
 #' @importFrom rlang .data
 #' @importFrom stats median runif setNames lm predict quantile

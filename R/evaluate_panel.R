@@ -200,14 +200,19 @@ evaluate_panel <- function(panel, x, y,
          call. = FALSE)
   }
 
+  if (anyNA(scores)) {
+    stop("Predicted scores contain missing values; check `x` for missing ",
+         "data in the panel features.", call. = FALSE)
+  }
+
+  # Threshold metrics are reported at the requested cutoff.
   objective_values <- vapply(objectives, function(obj) {
-    obj$fun(
-      truth,
-      scores,
-      selected = selected,
-      cohort = cohort_vec,
-      x = x_selected
-    )
+    args <- list(truth, scores, selected = selected, cohort = cohort_vec,
+                 x = x_selected)
+    if (any(c("...", "cutoff_prob") %in% names(formals(obj$fun)))) {
+      args$cutoff_prob <- cutoff_prob
+    }
+    do.call(obj$fun, args)
   }, numeric(1))
 
   sensitivity_point <- metric_sensitivity(

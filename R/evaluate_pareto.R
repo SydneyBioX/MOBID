@@ -256,15 +256,19 @@ evaluate_pareto_solutions <- function(optimization_result,
     return(objectives)
   }
   registry <- metric_registry()
-  unavailable <- character()
+  needs_cohort <- vapply(names(objectives), function(name) {
+    entry <- registry[[name]]
+    !is.null(entry) && "cohort" %in% names(formals(entry$fun))
+  }, logical(1))
+  unavailable <- if (n_cohorts < 2L) {
+    names(objectives)[needs_cohort]
+  } else {
+    character()
+  }
 
   prepared <- lapply(names(objectives), function(name) {
     obj <- objectives[[name]]
-    entry <- registry[[name]]
-    needs_cohort <- !is.null(entry) &&
-      "cohort" %in% names(formals(entry$fun))
-    if (needs_cohort && n_cohorts < 2L) {
-      unavailable <<- c(unavailable, name)
+    if (name %in% unavailable) {
       obj$fun <- function(truth, estimate, selected = NULL, ...) NA_real_
       return(obj)
     }

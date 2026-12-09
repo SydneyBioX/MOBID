@@ -4,8 +4,7 @@
 #' used to transform feature matrices during optimization.
 #'
 #' @name transform-registry
-#' @useDynLib MOBID, .registration = TRUE
-#' @importFrom Rcpp sourceCpp
+#' @noRd
 NULL
 
 #' Compute pairwise difference between matrix columns

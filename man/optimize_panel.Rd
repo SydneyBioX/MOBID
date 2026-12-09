@@ -17,11 +17,11 @@ optimize_panel(
   algorithm = c("NSGA-III", "NSGA-II"),
   nsga_control = list(),
   assay = NULL,
-  seed = 42L,
+  seed = NULL,
   fitness_mode = c("cv", "in_sample", "within_cohort_val", "within_cohort_rotating",
     "loco"),
   fitness_cv_folds = 5L,
-  n_val_splits = 10L,
+  n_val_splits = 5L,
   train_ratio = 1,
   val_ratio = 0,
   np_alpha = 0.15,
@@ -29,8 +29,7 @@ optimize_panel(
   regularized = TRUE,
   regularized_alpha = 0.5,
   selection_threshold = "adaptive",
-  record_history = FALSE,
-  fitness_cv = NULL
+  record_history = FALSE
 )
 }
 \arguments{
@@ -43,10 +42,10 @@ experiments representing one or more cohorts.}
 \item{objectives}{Named list of objective descriptors as returned by
 \code{\link[=define_objectives]{define_objectives()}}.}
 
-\item{max_features}{Maximum number of biomarkers permitted in a panel. Acts
-as an upper bound; actual panel size varies based on how many features have
-weight > 0.5 in the decision vector. Minimum is 2 features when
-\code{regularized = TRUE} (glmnet requirement), or 1 when \code{regularized = FALSE}.
+\item{max_features}{Maximum number of biomarkers permitted in a panel. The
+smallest panel has 3 features when \code{regularized = TRUE} is combined with a
+pairwise transform (fewer features give fewer than two model columns), 2
+when \code{regularized = TRUE} otherwise, and 1 when \code{regularized = FALSE}.
 \code{NULL} removes the cap (panels may use the whole \code{feature_pool}).}
 
 \item{feature_pool}{Optional subset of base feature identifiers (names or
@@ -55,7 +54,8 @@ feature names before any transformation. When using pairwise transforms,
 transformed labels like \code{"A--B"} are also accepted and will be mapped
 back to their constituent base features. Each cohort is subset to these
 columns; no further selection is applied. Defaults to \code{NULL}, which
-searches every shared feature and warns that this can be slow.}
+searches every shared feature and is an error when there are more than
+500 of them (see Details).}
 
 \item{feature_transform}{Transformation applied to selected features
 after base feature selection. The NSGA algorithm selects base features,
@@ -88,19 +88,24 @@ uses crowding distance for diversity preservation and is typically
 adequate for 2 objectives.}
 
 \item{nsga_control}{Named list of arguments passed to \code{\link[rmoo:nsga3]{rmoo::nsga3()}} (or
-\code{\link[rmoo:nsga2]{rmoo::nsga2()}}). For NSGA-III, \code{n_partitions} controls reference point
-density (default computed from number of objectives). Defaults to adaptive
-values based on feature pool size. Note: \code{parallel = TRUE} is not recommended
-as it is slower than sequential execution due to overhead.}
+\code{\link[rmoo:nsga2]{rmoo::nsga2()}}), most usefully \code{popSize} (population size) and \code{maxiter}
+(number of generations). For NSGA-III, \code{n_partitions} controls reference
+point density (default computed from the number of objectives). Unknown
+names are an error. The defaults grow with the feature pool, from
+\code{popSize = 92}, \code{maxiter = 80} (NSGA-III, up to 30 features) to
+\code{popSize = 504}, \code{maxiter = 700} (more than 250 features); with the
+default regularised cross-validated fitness each candidate costs on the
+order of 0.1 s, so the larger defaults run for hours. Start with a small
+budget. \code{parallel = TRUE} is not recommended as it is slower than
+sequential execution due to overhead.}
 
 \item{assay}{For \code{SummarizedExperiment} inputs, assay name or index to use.}
 
-\item{seed}{Integer seed for reproducibility (default \code{42L}). The seed is
-set once before partitioning, so both the data split and the NSGA search
-are reproducible. It is set on the global RNG and is not restored on exit,
-so a resampling loop around \code{optimize_panel()} must pass its own seed per
-iteration. Pass \code{NULL} to leave the RNG untouched (results then vary
-between runs).}
+\item{seed}{\code{NULL} (default) or a single integer. With \code{NULL} the data
+split, the resampling folds and the search draw from the current random
+number stream, so call \code{\link[=set.seed]{set.seed()}} beforehand for a reproducible run.
+With an integer, that seed is used for this call only and the caller's
+random number stream is restored on exit.}
 
 \item{fitness_mode}{How candidate panels are scored during the NSGA search:
 \describe{
@@ -110,20 +115,23 @@ partition; objectives are computed on out-of-fold predictions.}
 overfits; kept for small datasets and backward compatibility.}
 \item{"within_cohort_val"}{Train on the training partition, score on the
 validation partition. Requires \code{val_ratio > 0}.}
-\item{"within_cohort_rotating"}{Pool train and validation, pre-compute
-\code{n_val_splits} stratified splits, and rotate to the next split every
-generation so no single split can be overfit to. Requires
-\code{val_ratio > 0}.}
+\item{"within_cohort_rotating"}{Repeated validation: pool train and
+validation, draw \code{n_val_splits} splits stratified by cohort and
+class, and score every candidate by its mean metric over all splits,
+so no single split can be overfit to. Requires \code{val_ratio > 0}.}
 \item{"loco"}{Leave-one-cohort-out: score each candidate on concatenated
 out-of-cohort predictions, making cross-cohort transferability the
 objective. Requires at least 2 cohorts.}
 }}
 
 \item{fitness_cv_folds}{Number of cross-validation folds for fitness
-evaluation when \code{fitness_mode = "cv"}. Default is 5.}
+evaluation when \code{fitness_mode = "cv"}. Default is 5. Folds are stratified
+by class and cohort, and reduced to the size of the smaller class when
+that is below \code{fitness_cv_folds}.}
 
-\item{n_val_splits}{Number of rotating train/validation splits to
-pre-compute when \code{fitness_mode = "within_cohort_rotating"} (default 10).}
+\item{n_val_splits}{Number of train/validation splits each candidate is
+scored on when \code{fitness_mode = "within_cohort_rotating"} (default 5).
+Run time grows in proportion.}
 
 \item{train_ratio, val_ratio}{Per-cohort shares used for stratified
 partitioning; the remainder (\code{1 - train_ratio - val_ratio}) is held out and
@@ -147,13 +155,14 @@ performance compared to unregularized logistic regression.}
 \code{alpha = 1} is lasso, \code{alpha = 0} is ridge, and values in between give
 elastic net. Default is 0.5 (elastic net).}
 
-\item{selection_threshold}{Either a fixed numeric threshold in (0,1) for
-feature selection, or \code{"adaptive"} (default) to use gap-based selection
-that allows variable panel sizes in the Pareto front. Fixed thresholds
-(e.g., 0.5) tend to produce panels at \code{max_features} because more features
-improve accuracy. Adaptive selection finds natural breakpoints in the
-weight distribution, enabling the \code{num_features} objective to drive panel
-size diversity.}
+\item{selection_threshold}{How a weight vector is decoded into a panel.
+\code{"adaptive"} (default) sorts the weights and cuts at the largest drop
+between consecutive weights, keeping the features above it (at least the
+minimum panel size, at most \code{max_features}). A number in (0,1) keeps the
+features whose weight exceeds it, again bounded by the minimum size and
+\code{max_features}. Fixed thresholds (e.g., 0.5) tend to produce panels at
+\code{max_features}; the adaptive rule lets the \code{num_features} objective drive
+panel size.}
 
 \item{record_history}{Logical; if \code{TRUE}, capture the population, fitness,
 and NSGA rank at every generation and attach the result to the returned
@@ -161,10 +170,6 @@ and NSGA rank at every generation and attach the result to the returned
 Adds modest overhead (one matrix copy per generation) and is intended for
 diagnostic / visualization use, e.g. plotting how the Pareto front
 evolves over \code{maxiter}.}
-
-\item{fitness_cv}{Deprecated. Logical alias for \code{fitness_mode}: \code{TRUE} maps
-to \code{"cv"} and \code{FALSE} to \code{"in_sample"}. Supplying it emits a deprecation
-warning and overrides \code{fitness_mode}.}
 }
 \value{
 An \code{OptimizationResult} containing the Pareto-optimal solutions.
@@ -174,13 +179,41 @@ fit a model on a selected solution.
 \description{
 Wrapper around \code{\link[rmoo:nsga3]{rmoo::nsga3()}} (or \code{\link[rmoo:nsga2]{rmoo::nsga2()}}) that composes registered
 metric functions into a multi-objective search for compact biomarker panels.
-Candidate solutions are represented as weights over a feature pool; features
-with weight > 0.5 are included in the panel (up to \code{max_features}). This
-threshold-based selection allows variable panel sizes, making the
+Candidate solutions are represented as weights over a feature pool, and
+the highest-weighted features form the panel (see \code{selection_threshold}).
+Panel size therefore varies between candidates, which makes the
 \code{num_features} objective meaningful. Inputs may be a single cohort (\code{matrix},
 \code{data.frame}, or \code{SummarizedExperiment}) or multiple cohorts supplied as
 lists of such objects. Optimisation should be run on training data only---use
 \code{\link[=evaluate_panel]{evaluate_panel()}} for held-out validation.
+}
+\details{
+\code{optimize_panel()} is designed for omics data, where features vastly
+outnumber samples. The search space grows with the feature pool, so the
+intended workflow is to reduce tens of thousands of features to a pool of
+tens to a few hundred with one of the \verb{select_*_features()} functions and
+search that pool. A \code{NULL} pool is only accepted when \code{x} has at most 500
+features.
+
+The metrics stored with each solution are the values the search optimised
+(for example cross-validated AUC under \code{fitness_mode = "cv"}). Because the
+front is the best of many candidates scored on the same resampling, these
+values are optimistic. Report performance from data the search never saw:
+request a held-out share with \code{train_ratio + val_ratio < 1} and use
+\code{\link[=evaluate_pareto_solutions]{evaluate_pareto_solutions()}} or \code{\link[=evaluate_panel]{evaluate_panel()}}, or evaluate on an
+independent cohort.
+
+Each candidate is scored by fitting a logistic model to its (transformed)
+features. With several cohorts the model includes a cohort intercept. In
+\code{fitness_mode = "cv"} and \code{"in_sample"} each sample is scored with the
+intercept of its own cohort. In the validation and leave-one-cohort-out
+modes, and whenever a fitted panel is applied to new data, samples are
+scored at the average cohort intercept, so predictions never depend on
+which cohort a new sample comes from or on how cohorts are labelled.
+
+The search uses \code{\link[rmoo:nsga3]{rmoo::nsga3()}} or \code{\link[rmoo:nsga2]{rmoo::nsga2()}} with tournament
+selection and simulated binary crossover, and a mutation operator that
+swaps, adds or drops one feature of the decoded panel.
 }
 \section{Partitioning}{
 
@@ -194,10 +227,32 @@ the NSGA search actually scores against (see above). The returned
 when a positive held-out share exists (\code{train_ratio + val_ratio < 1}); with
 the default \verb{train_ratio = 1, val_ratio = 0} no partitioning happens at all
 and those fields are absent. \code{\link[=calibrate_panel]{calibrate_panel()}} and
-\code{\link[=evaluate_pareto_solutions]{evaluate_pareto_solutions()}} read \code{control$heldout_x} /
-\code{control$heldout_y} / \code{control$heldout_cohort} when present.
+\code{\link[=evaluate_pareto_solutions]{evaluate_pareto_solutions()}} use the held-out partition when present;
+retrieve it with \code{\link[=heldout_data]{heldout_data()}}.
 }
 
+\examples{
+# 500 features, 40 samples in each of 3 cohorts
+sim <- simulate_expression_data(p = 500, n = 40, k = 3, seed = 1)
+
+# Reduce 500 features to a pool of 20, then search the pool
+pool <- select_de_features(sim$x_list, sim$y_list, n_features = 20)
+result <- optimize_panel(
+    sim$x_list, sim$y_list,
+    objectives = define_objectives(c("auc", "num_features")),
+    feature_pool = pool,
+    max_features = 4,
+    feature_transform = "none",
+    regularized = FALSE,
+    algorithm = "NSGA-II",
+    nsga_control = list(popSize = 12, maxiter = 5),
+    seed = 1
+)
+result
+summarize_solutions(result)
+}
 \seealso{
-\code{\link[=fit_panel]{fit_panel()}}, \code{\link[=summarize_solutions]{summarize_solutions()}}, \code{\link[=evaluate_panel]{evaluate_panel()}}
+\code{\link[=fit_panel]{fit_panel()}}, \code{\link[=summarize_solutions]{summarize_solutions()}}, \code{\link[=evaluate_panel]{evaluate_panel()}},
+\code{\link[=select_de_features]{select_de_features()}} and the other \verb{select_*_features()} functions for
+building a feature pool.
 }

@@ -4,6 +4,7 @@
 #' penalised by cross-cohort separability and AUC variability.
 #'
 #' @name discriminative_features
+#' @noRd
 NULL
 
 #' Select Discriminative Features with Cohort Penalty

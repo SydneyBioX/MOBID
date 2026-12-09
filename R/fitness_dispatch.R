@@ -7,6 +7,7 @@
 #' as one pass.
 #'
 #' @name fitness_dispatch
+#' @noRd
 NULL
 
 #' Dispatch to the Fitness Factory for a Given fitness_mode
@@ -22,7 +23,6 @@ NULL
 #'   `NULL`).
 #' @param train_ratio,val_ratio Partition shares, used to derive the rotating
 #'   split ratio.
-#' @param seed Optional seed forwarded to the rotating split generator.
 #' @param ... Remaining arguments shared by every factory.
 #' @return List with `wrapper` and `evaluate`, as returned by the factories.
 #' @noRd
@@ -37,8 +37,7 @@ NULL
                                          selection_threshold,
                                          fitness_cv_folds,
                                          n_val_splits,
-                                         train_ratio, val_ratio,
-                                         seed) {
+                                         train_ratio, val_ratio) {
   common <- list(
     feature_pool = feature_pool,
     max_features = max_features,
@@ -76,8 +75,7 @@ NULL
         y = truth,
         cohort = cohort,
         n_splits = n_val_splits,
-        val_ratio = val_ratio / (train_ratio + val_ratio),
-        seed = seed
+        val_ratio = val_ratio / (train_ratio + val_ratio)
       )
       do.call(.make_rotating_validation_fitness, c(
         list(pool_x = x_pool, pool_y = truth, pool_cohort = cohort,

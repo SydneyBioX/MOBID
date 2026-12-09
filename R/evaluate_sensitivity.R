@@ -4,6 +4,7 @@
 #' points, useful for rule-out diagnostic applications.
 #'
 #' @name evaluate_sensitivity
+#' @noRd
 NULL
 
 #' Find Threshold for Target Sensitivity

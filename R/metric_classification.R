@@ -5,6 +5,7 @@
 #' precision, NPV, F1, and balanced accuracy.
 #'
 #' @name metric_classification
+#' @noRd
 NULL
 
 #' Confusion Counts at a Classification Cutoff
@@ -28,6 +29,10 @@ NULL
   if (is.null(scores)) {
     stop("`scores` must be supplied to compute ", metric_name, ".",
          call. = FALSE)
+  }
+  if (anyNA(scores)) {
+    stop("`scores` contains missing values; cannot compute ", metric_name,
+         ".", call. = FALSE)
   }
   cutoff <- .compute_cutoff(truth, scores, cutoff_prob, cutoff_strategy, positive)
   positives <- truth == positive
@@ -197,34 +202,22 @@ metric_balanced_accuracy <- function(truth, scores = NULL, selected = NULL,
   }
 
   if (cutoff_strategy == "prevalence") {
-    # Cutoff equals training class prevalence
+    # Cutoff equals the class prevalence of the samples being scored
     return(mean(truth == positive))
   }
 
   if (cutoff_strategy == "youden") {
-    # Optimal Youden's J point from ROC curve
-    tryCatch({
-      roc_obj <- .build_roc(truth, scores, positive)
-
-      # Find optimal threshold using Youden's J
-      coords <- pROC::coords(roc_obj, "best", ret = "threshold",
-                             best.method = "youden")
-      if (length(coords) == 0 || is.na(coords[1])) {
-        stop(
-          "Youden cutoff computation returned no valid threshold. ",
-          "This may indicate degenerate ROC data. ",
-          "Consider using cutoff_strategy = 'fixed' or 'prevalence' instead.",
-          call. = FALSE
-        )
-      }
-      as.numeric(coords[1])
-    }, error = function(e) {
-      stop(
-        "Youden cutoff computation failed: ", conditionMessage(e),
-        "\nThis typically indicates insufficient class separation in the data. ",
-        "Consider using cutoff_strategy = 'fixed' or 'prevalence' instead.",
-        call. = FALSE
-      )
-    })
+    # Threshold maximising Youden's J. Several thresholds can tie; take the
+    # first. A ROC curve with no finite optimum (no separation at all) falls
+    # back to the fixed cutoff.
+    thresholds <- tryCatch(
+      pROC::coords(.build_roc(truth, scores, positive), "best",
+                   ret = "threshold", best.method = "youden",
+                   transpose = FALSE)$threshold,
+      error = function(e) numeric(0)
+    )
+    thresholds <- thresholds[is.finite(thresholds)]
+    return(if (length(thresholds)) thresholds[[1L]] else cutoff_prob)
   }
+  stop("Unknown `cutoff_strategy`: ", cutoff_strategy, call. = FALSE)
 }

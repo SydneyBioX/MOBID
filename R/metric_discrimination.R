@@ -6,6 +6,7 @@
 #' panel size metrics.
 #'
 #' @name metric_discrimination
+#' @noRd
 NULL
 
 #' Build a pROC ROC Object with the Package's Score Convention
@@ -104,27 +105,75 @@ metric_pauc <- function(truth, scores = NULL, selected = NULL,
     stop("`sens_floor` must be between 0 and 1.", call. = FALSE)
   }
 
-  tryCatch({
-    # partial.auc = c(sens_floor, 1) means sensitivity range [sens_floor, 1]
-    # partial.auc.focus = "sens" focuses on sensitivity axis
-    roc_obj <- .build_roc(truth, scores, positive)
+  # partial.auc = c(sens_floor, 1) restricts the area to sensitivities of at
+  # least sens_floor. The McClish correction is undefined for a curve below
+  # the diagonal in that region (pROC returns NA with a warning); such a
+  # candidate is worse than chance and gets the worst value, 0, like the
+  # other threshold metrics do in degenerate cases.
+  pauc <- tryCatch(
+    withCallingHandlers(
+      as.numeric(pROC::auc(
+        .build_roc(truth, scores, positive),
+        partial.auc = c(sens_floor, 1),
+        partial.auc.focus = "sens",
+        partial.auc.correct = partial_auc_correct
+      )),
+      warning = function(w) invokeRestart("muffleWarning")
+    ),
+    error = function(e) {
+      stop(
+        "Partial AUC computation failed: ", conditionMessage(e),
+        "\nThis typically indicates insufficient data or class imbalance. ",
+        "Ensure both positive and negative classes have adequate ",
+        "representation.",
+        call. = FALSE
+      )
+    }
+  )
+  if (is.na(pauc)) 0 else pauc
+}
 
-    pauc <- pROC::auc(
-      roc_obj,
-      partial.auc = c(sens_floor, 1),
-      partial.auc.focus = "sens",
-      partial.auc.correct = partial_auc_correct
-    )
-
-    as.numeric(pauc)
-  }, error = function(e) {
-    stop(
-      "Partial AUC computation failed: ", conditionMessage(e),
-      "\nThis typically indicates insufficient data or class imbalance. ",
-      "Ensure both positive and negative classes have adequate representation.",
-      call. = FALSE
-    )
-  })
+#' Achievable Operating Point at a Sensitivity or Specificity Target
+#'
+#' Finds the threshold `t` (classify positive when `score >= t`) that meets
+#' the target on these samples and returns the other rate at that threshold.
+#' Unlike interpolation along the ROC curve, the result is an operating point
+#' a real threshold attains.
+#'
+#' @param truth Factor with levels `"No"`/`"Yes"`.
+#' @param scores Numeric scores; larger means more likely positive.
+#' @param positive Positive class label.
+#' @param target Target rate in `[0, 1]`.
+#' @param fix `"sensitivity"` (return specificity) or `"specificity"` (return
+#'   sensitivity).
+#' @return List with `threshold` and `value`, or `NULL` when a class is
+#'   missing.
+#' @noRd
+.achievable_operating_point <- function(truth, scores, positive, target,
+                                        fix = c("sensitivity",
+                                                "specificity")) {
+  fix <- match.arg(fix)
+  keep <- is.finite(scores) & !is.na(truth)
+  pos <- sort(scores[keep & truth == positive], decreasing = TRUE)
+  neg <- sort(scores[keep & truth != positive])
+  if (!length(pos) || !length(neg)) {
+    return(NULL)
+  }
+  if (fix == "sensitivity") {
+    # Smallest number of positives that reaches the target; the threshold is
+    # the score of the last of them.
+    n_needed <- ceiling(target * length(pos) - 1e-9)
+    threshold <- if (n_needed < 1L) Inf else pos[[n_needed]]
+    list(threshold = threshold, value = mean(neg < threshold))
+  } else {
+    # Smallest number of negatives that must fall below the threshold; the
+    # threshold sits just above the last of them.
+    n_needed <- ceiling(target * length(neg) - 1e-9)
+    boundary <- if (n_needed < 1L) -Inf else neg[[n_needed]]
+    above <- c(pos, neg)[c(pos, neg) > boundary]
+    threshold <- if (length(above)) min(above) else Inf
+    list(threshold = threshold, value = mean(pos > boundary))
+  }
 }
 
 #' Specificity at a Fixed Sensitivity Threshold
@@ -134,20 +183,15 @@ metric_pauc <- function(truth, scores = NULL, selected = NULL,
 #' applications where a minimum sensitivity is mandatory, and we want to
 #' know the best achievable specificity at that operating point.
 #'
-#' Uses [pROC::coords()] to find the operating point on the ROC curve
-#' corresponding to the target sensitivity, then returns the specificity
-#' at that point. If the exact target sensitivity cannot be achieved,
-#' pROC interpolates to the nearest achievable point.
+#' The value is the specificity of the largest threshold whose sensitivity
+#' on these samples is at least `target_sensitivity`, so it is an operating
+#' point a real threshold attains (no interpolation between ROC points). With
+#' few positive samples the result moves in steps: at a target of 0.9 and 12
+#' positives, the threshold is the score of the 11th-highest positive.
 #'
-#' Degenerate inputs (a single-class subset, or a `coords()` call that yields
-#' nothing usable) return `0` — the worst achievable value — rather than
-#' erroring or returning `NA_real_`. This keeps the metric safe to use
-#' directly as an NSGA objective: an error would abort the whole run, and an
-#' `NA` is mapped to the `1e6` infeasibility penalty, which conflates
-#' degeneracy with constraint violation, distorts NSGA-III normalization, and
-#' still surfaces as `NA` in post-hoc solution re-evaluation. Argument errors
-#' (missing `scores`, out-of-range `target_sensitivity`) still signal an
-#' error.
+#' A single-class input returns `0`, the worst achievable value, rather than
+#' an error or `NA`, so the metric can be used directly as a search
+#' objective.
 #'
 #' @param truth Binary outcome; coerced with [ensure_binary_response()].
 #' @param scores Numeric scores or probabilities.
@@ -189,23 +233,8 @@ metric_specificity_at_sensitivity <- function(truth, scores = NULL, selected = N
     return(0)
   }
 
-  tryCatch({
-    roc_obj <- .build_roc(truth, scores, positive)
-
-    spec_value <- pROC::coords(
-      roc_obj,
-      x = target_sensitivity,
-      input = "sensitivity",
-      ret = "specificity"
-    )$specificity
-
-    # coords may return several ties; take the best achievable specificity
-    if (length(spec_value) == 0L) {
-      return(0)
-    }
-    spec_value <- suppressWarnings(max(spec_value, na.rm = TRUE))
-    if (!is.finite(spec_value)) 0 else as.numeric(spec_value)
-  }, error = function(e) 0)
+  .achievable_operating_point(truth, scores, positive, target_sensitivity,
+                              fix = "sensitivity")$value
 }
 
 #' Sensitivity at a Fixed Specificity Threshold
@@ -217,22 +246,13 @@ metric_specificity_at_sensitivity <- function(truth, scores = NULL, selected = N
 #' positive rate) is mandatory and we want the best achievable detection rate
 #' at that operating point.
 #'
-#' Uses [pROC::coords()] to find the operating point on the ROC curve
-#' corresponding to the target specificity, then returns the sensitivity at
-#' that point. If the exact target specificity cannot be achieved, pROC
-#' interpolates to the nearest achievable point.
+#' The value is the sensitivity of the smallest threshold whose specificity
+#' on these samples is at least `target_specificity`, so it is an operating
+#' point a real threshold attains (no interpolation between ROC points).
 #'
-#' Like [metric_specificity_at_sensitivity()], degenerate inputs (a
-#' single-class subset, or a `coords()` call that yields nothing usable)
-#' return `0` — the worst achievable value — rather than erroring or returning
-#' `NA_real_`. This keeps the metric safe to use directly as an NSGA
-#' objective: an error would abort the whole run, and an `NA` is mapped to the
-#' `1e6` infeasibility penalty, which conflates degeneracy with constraint
-#' violation, distorts NSGA-III normalization, and still surfaces as `NA` in
-#' post-hoc solution re-evaluation. Argument errors (missing `scores`,
-#' out-of-range `target_specificity`) still signal an error.
+#' Like [metric_specificity_at_sensitivity()], a single-class input returns
+#' `0`, the worst achievable value, rather than an error or `NA`.
 #'
-#' @inheritParams metric_auc
 #' @param target_specificity The specificity threshold at which to evaluate
 #'   sensitivity (default 0.90). Must be between 0 and 1.
 #' @return Sensitivity at the target specificity, between 0 and 1. Returns `0`
@@ -268,23 +288,8 @@ metric_sensitivity_at_specificity <- function(truth, scores = NULL, selected = N
     return(0)
   }
 
-  tryCatch({
-    roc_obj <- .build_roc(truth, scores, positive)
-
-    sens_value <- pROC::coords(
-      roc_obj,
-      x = target_specificity,
-      input = "specificity",
-      ret = "sensitivity"
-    )$sensitivity
-
-    # coords may return several ties; take the best achievable sensitivity
-    if (length(sens_value) == 0L) {
-      return(0)
-    }
-    sens_value <- suppressWarnings(max(sens_value, na.rm = TRUE))
-    if (!is.finite(sens_value)) 0 else as.numeric(sens_value)
-  }, error = function(e) 0)
+  .achievable_operating_point(truth, scores, positive, target_specificity,
+                              fix = "specificity")$value
 }
 
 #' Panel Size Penalty

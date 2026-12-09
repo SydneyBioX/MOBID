@@ -4,6 +4,7 @@
 #' signal, using explicitly supplied cohort/batch labels.
 #'
 #' @name batch_associated_features
+#' @noRd
 NULL
 
 #' Select Batch-Associated Features

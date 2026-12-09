@@ -21,7 +21,7 @@ generalizability.
 \item{\code{per_cohort_metrics}}{Data frame with per-cohort performance metrics.}
 
 \item{\code{weighted_variance}}{List containing sensitivity and specificity variance
-(inverse sample-size weighted across cohorts).}
+(sample-size weighted across cohorts).}
 
 \item{\code{partition_info}}{List containing partition sizes and ratios.}
 }}

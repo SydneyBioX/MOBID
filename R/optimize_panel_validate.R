@@ -32,7 +32,6 @@ NULL
 #'   the logical `partitioned` telling the caller whether to split at all.
 #' @noRd
 .validate_optimize_panel_args <- function(fitness_mode,
-                                          fitness_cv,
                                           fitness_cv_folds,
                                           n_val_splits,
                                           train_ratio,
@@ -46,18 +45,6 @@ NULL
   fitness_modes <- c("cv", "in_sample", "within_cohort_val",
                      "within_cohort_rotating", "loco")
 
-  if (!is.null(fitness_cv)) {
-    if (!is.logical(fitness_cv) || length(fitness_cv) != 1L || is.na(fitness_cv)) {
-      stop("`fitness_cv` must be a single logical value.", call. = FALSE)
-    }
-    warning(
-      "`fitness_cv` is deprecated; use `fitness_mode` instead. Mapping ",
-      "fitness_cv = ", fitness_cv, " to fitness_mode = ",
-      if (fitness_cv) "\"cv\"" else "\"in_sample\"", ".",
-      call. = FALSE
-    )
-    fitness_mode <- if (fitness_cv) "cv" else "in_sample"
-  }
   fitness_mode <- match.arg(fitness_mode, fitness_modes)
 
   if (!is.character(feature_transform) || length(feature_transform) != 1L ||
@@ -83,9 +70,9 @@ NULL
     n_val_splits <- .validate_positive_integer(n_val_splits, "n_val_splits", min = 2L)
   }
 
-  # `.run_nsga()` no longer seeds, so the check has to live here.
-  if (!is.null(seed) && (!is.numeric(seed) || length(seed) != 1L)) {
-    stop("`seed` must be a single integer value.", call. = FALSE)
+  if (!is.null(seed) &&
+      (!is.numeric(seed) || length(seed) != 1L || is.na(seed))) {
+    stop("`seed` must be NULL or a single integer value.", call. = FALSE)
   }
 
   .validate_partition_ratios(train_ratio, val_ratio)

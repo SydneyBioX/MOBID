@@ -22,9 +22,6 @@ inst/benchmarks/
 dev/
 docs/
 
-# R markdowns
-*.Rmd
-
 # Installation
 *.tar.gz
 

@@ -30,7 +30,9 @@ define_objectives <- function(metrics = c("sensitivity", "specificity"),
   cutoff_strategy <- match.arg(cutoff_strategy)
 
   # Add cutoff_strategy to params for metrics that use cutoffs
-  cutoff_metrics <- c("sensitivity", "specificity", "balanced_accuracy")
+  cutoff_metrics <- names(Filter(function(entry) {
+    isTRUE(entry$cutoff_dependent)
+  }, metric_registry()))
 
   for (metric_name in intersect(metrics, cutoff_metrics)) {
     if (is.null(params[[metric_name]])) {

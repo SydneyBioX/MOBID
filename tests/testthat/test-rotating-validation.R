@@ -1,5 +1,5 @@
-# Tests for .generate_stratified_splits() and the rotating-validation
-# fitness path of optimize_panel_transferable().
+# Tests for .generate_stratified_splits() and the repeated-validation
+# fitness path (fitness_mode = "within_cohort_rotating").
 
 test_that(".generate_stratified_splits produces the requested number of splits", {
   set.seed(42)
@@ -7,7 +7,7 @@ test_that(".generate_stratified_splits produces the requested number of splits",
   cohort <- factor(rep(c("A", "B"), times = 30))
 
   splits <- .generate_stratified_splits(y, cohort, n_splits = 5L,
-                                        val_ratio = 0.2, seed = 1L)
+                                        val_ratio = 0.2)
   for (s in splits) {
     expect_true(length(intersect(s$train, s$val)) == 0L)
     expect_setequal(c(s$train, s$val), seq_along(y))
@@ -20,7 +20,7 @@ test_that(".generate_stratified_splits preserves (cohort, class) balance", {
   cohort <- factor(c(rep("A", 50), rep("B", 50)))
 
   splits <- .generate_stratified_splits(y, cohort, n_splits = 4L,
-                                        val_ratio = 0.25, seed = 1L)
+                                        val_ratio = 0.25)
 
   strata <- interaction(cohort, y, drop = TRUE)
   strata_counts <- table(strata)
@@ -45,24 +45,31 @@ test_that(".generate_stratified_splits preserves (cohort, class) balance", {
   }
 })
 
-test_that(".generate_stratified_splits is deterministic given a seed", {
+test_that(".generate_stratified_splits follows the caller's RNG stream", {
   y <- factor(rep(c("Yes", "No"), each = 20))
   cohort <- factor(rep(c("A", "B"), times = 20))
 
+  set.seed(123)
   s1 <- .generate_stratified_splits(y, cohort, n_splits = 3L,
-                                    val_ratio = 0.3, seed = 123L)
+                                    val_ratio = 0.3)
+  s_next <- .generate_stratified_splits(y, cohort, n_splits = 3L,
+                                        val_ratio = 0.3)
+  set.seed(123)
   s2 <- .generate_stratified_splits(y, cohort, n_splits = 3L,
-                                    val_ratio = 0.3, seed = 123L)
+                                    val_ratio = 0.3)
   expect_identical(s1, s2)
+  # It does not re-seed, so a second draw differs.
+  expect_false(identical(s1, s_next))
 })
 
 test_that(".generate_stratified_splits rotates different samples to val", {
   # Across K splits, a healthy rotation should expose most samples as val
   # at some point.
+  set.seed(42)
   y <- factor(rep(c("Yes", "No"), each = 50))
   cohort <- factor(rep(c("A", "B"), times = 50))
   splits <- .generate_stratified_splits(y, cohort, n_splits = 10L,
-                                        val_ratio = 0.3, seed = 42L)
+                                        val_ratio = 0.3)
   ever_val <- unique(unlist(lapply(splits, `[[`, "val")))
   # Expect the majority of rows to land in val across 10 splits at ratio 0.3
   expect_true(length(ever_val) / length(y) > 0.8)

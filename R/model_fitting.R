@@ -31,7 +31,7 @@ NULL
     if (!is.null(cohort) && length(unique(cohort)) > 1L) {
       df$.cohort <- factor(cohort)
     }
-    fit <- stats::glm(.response ~ ., data = df, family = stats::binomial())
+    fit <- .glm_cohort_adjusted(df)
     fit
   }, error = function(e) {
     stop(
@@ -42,6 +42,32 @@ NULL
       call. = FALSE
     )
   })
+}
+
+#' Logistic Regression with a Sum-to-Zero Cohort Term
+#'
+#' Fits `.response ~ .` and, when the data carry a `.cohort` factor, codes it
+#' with sum-to-zero contrasts. `.predict_panel_model()` then scores new
+#' samples with the cohort columns set to zero, i.e. at the unweighted mean
+#' of the cohort intercepts, which does not depend on how cohorts are named
+#' or ordered.
+#'
+#' @param df Data frame with `.response`, feature columns and optionally
+#'   `.cohort`.
+#' @return A fitted `glm` object.
+#' @noRd
+.glm_cohort_adjusted <- function(df) {
+  contrasts_arg <- NULL
+  if (".cohort" %in% names(df)) {
+    df$.cohort <- droplevels(factor(df$.cohort))
+    if (nlevels(df$.cohort) > 1L) {
+      contrasts_arg <- list(.cohort = "contr.sum")
+    } else {
+      df$.cohort <- NULL
+    }
+  }
+  stats::glm(.response ~ ., data = df, family = stats::binomial(),
+             contrasts = contrasts_arg)
 }
 
 #' Fit Final Model with Cross-Validation to Reduce Training Contamination
@@ -82,7 +108,7 @@ NULL
     }
 
     # Create stratified folds to maintain class balance
-    fold_ids <- .create_stratified_folds(truth, cv_folds)
+    fold_ids <- .create_stratified_folds(truth, cv_folds, cohort)
 
     # Collect coefficients from each fold
     all_coefs <- list()
@@ -91,7 +117,7 @@ NULL
       train_df <- df[train_idx, , drop = FALSE]
 
       fold_fit <- tryCatch(
-        stats::glm(.response ~ ., data = train_df, family = stats::binomial()),
+        .glm_cohort_adjusted(train_df),
         error = function(e) {
           warning(
             sprintf("CV fold %d/%d failed: %s", fold, cv_folds, conditionMessage(e)),
@@ -142,7 +168,7 @@ NULL
     }
 
     # Fit final model on all data to get the model object, then replace coefficients
-    full_fit <- stats::glm(.response ~ ., data = df, family = stats::binomial())
+    full_fit <- .glm_cohort_adjusted(df)
     full_fit$coefficients <- avg_coefs
     full_fit$cv_folds_used <- length(all_coefs)
     full_fit$cv_averaged <- TRUE
@@ -178,17 +204,18 @@ NULL
   x_mat <- as.matrix(x_selected)
   y_vec <- as.integer(truth) - 1L
 
-  # Add cohort dummies if provided
+  # Add one indicator column per cohort. They are penalised like the
+  # features, so cohort intercepts shrink towards a common intercept and a
+  # zero row at prediction time means "typical cohort".
   cohort_info <- NULL
-  if (!is.null(cohort) && length(unique(cohort)) > 1L) {
-    cohort_factor <- factor(cohort)
-    cohort_dummies <- stats::model.matrix(~ cohort_factor - 1)[, -1, drop = FALSE]
-    if (ncol(cohort_dummies) > 0L) {
-      colnames(cohort_dummies) <- paste0(".cohort_", seq_len(ncol(cohort_dummies)))
-      x_mat <- cbind(x_mat, cohort_dummies)
+  if (!is.null(cohort)) {
+    cohort_levels <- levels(factor(cohort))
+    cohort_cols <- .cohort_design_columns(cohort, cohort_levels, "onehot")
+    if (!is.null(cohort_cols)) {
+      x_mat <- cbind(x_mat, cohort_cols)
       cohort_info <- list(
-        levels = levels(cohort_factor),
-        n_dummies = ncol(cohort_dummies)
+        levels = cohort_levels,
+        n_dummies = ncol(cohort_cols)
       )
     }
   }

@@ -4,6 +4,7 @@
 #' across cohorts, emphasizing biomarkers with consistent and strong effects.
 #'
 #' @name transferable_features
+#' @noRd
 NULL
 
 #' Select Ridge-Stable Transferable Features

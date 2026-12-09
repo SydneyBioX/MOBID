@@ -4,6 +4,7 @@
 #' enabling analysis of transferability across independent datasets.
 #'
 #' @name evaluate_cohorts
+#' @noRd
 NULL
 
 #' Evaluate a Biomarker Panel by Cohort
@@ -95,7 +96,7 @@ evaluate_panel_by_cohort <- function(panel,
   # Process each cohort independently
   cohort_results <- lapply(seq_along(x), function(i) {
     xi <- .extract_feature_matrix(x[[i]], assay = assay)
-    yi <- ensure_binary_response(y[[i]], positive = positive)
+    yi <- ensure_binary_response(y[[i]])
 
     if (nrow(xi) != length(yi)) {
       stop(sprintf("Cohort '%s': `x` and `y` must have matching sample sizes.",
@@ -143,9 +144,14 @@ evaluate_panel_by_cohort <- function(panel,
 
     # Any registered metric works here; the wrapper drops arguments a metric
     # does not accept (e.g. cutoff_prob for the threshold-free metrics).
+    # A cohort without cases (or without controls) cannot support every
+    # metric; report NA for those instead of failing the whole table.
     metric_values <- vapply(metrics, function(m) {
-      metric_objs[[m]]$fun(yi, scores,
-                           cutoff_prob = cutoff_prob, positive = positive)
+      tryCatch(
+        metric_objs[[m]]$fun(yi, scores,
+                             cutoff_prob = cutoff_prob, positive = positive),
+        error = function(e) NA_real_
+      )
     }, numeric(1))
 
     c(

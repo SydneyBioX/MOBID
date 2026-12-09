@@ -9,6 +9,7 @@
 #' orchestration function readable.
 #'
 #' @name fitness_cv
+#' @noRd
 NULL
 
 #' Create CV / In-Sample Fitness Function (Base-Feature-First)
@@ -64,17 +65,30 @@ NULL
   transform_panel <- scaffold$transform
   constraint_specs <- scaffold$constraint_specs
 
-  # Create CV folds for fitness evaluation (if enabled)
+  # Create CV folds for fitness evaluation (if enabled). Each training fold
+  # needs both classes, so the number of folds cannot exceed the size of the
+  # smaller class.
   cv_fold_ids <- NULL
   if (fitness_cv) {
-    n_samples <- nrow(x)
-    if (n_samples < fitness_cv_folds * 2L) {
-      warning("Too few samples for ", fitness_cv_folds, "-fold CV in fitness evaluation. ",
-              "Falling back to in-sample scoring.", call. = FALSE)
-      fitness_cv <- FALSE
-    } else {
-      cv_fold_ids <- .create_stratified_folds(y, fitness_cv_folds)
+    min_class <- min(table(y))
+    if (min_class < 2L) {
+      stop(
+        "Cross-validated fitness needs at least 2 samples per class; the ",
+        "smaller class has ", min_class, ". Use fitness_mode = \"in_sample\" ",
+        "only if no resampling is possible.",
+        call. = FALSE
+      )
     }
+    if (min_class < fitness_cv_folds) {
+      warning(
+        "The smaller class has ", min_class, " samples; using ", min_class,
+        "-fold instead of ", fitness_cv_folds, "-fold CV for fitness ",
+        "evaluation.",
+        call. = FALSE
+      )
+      fitness_cv_folds <- as.integer(min_class)
+    }
+    cv_fold_ids <- .create_stratified_folds(y, fitness_cv_folds, cohort)
   }
 
   cv_glm_design_terms <- NULL
@@ -166,5 +180,7 @@ NULL
     )
   }
 
-  scaffold$finalize(evaluate_candidate)
+  out <- scaffold$finalize(evaluate_candidate)
+  out$cv_folds <- if (fitness_cv) fitness_cv_folds else NULL
+  out
 }

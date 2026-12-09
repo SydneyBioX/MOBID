@@ -5,6 +5,7 @@
 #' co-regulated features.
 #'
 #' @name nonredundant_features
+#' @noRd
 NULL
 
 #' Select Non-Redundant Features by Greedy mRMR

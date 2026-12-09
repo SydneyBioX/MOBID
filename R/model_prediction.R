@@ -13,9 +13,11 @@ NULL
 #' Predict from a Stored Panel Model
 #'
 #' Dispatches on model type and returns predicted probabilities. Cohort-aware
-#' models are scored cohort-agnostically (glmnet dummies zeroed, glm `.cohort`
-#' set to its training reference level) because cohort-aware metrics split by
-#' cohort downstream.
+#' models are scored cohort-agnostically, with every cohort column set to
+#' zero. Cohort terms are fitted with symmetric encodings (one penalised
+#' indicator per cohort for glmnet, sum-to-zero contrasts for glm), so a zero
+#' row is the typical cohort rather than an arbitrary reference cohort, and
+#' cohort-aware metrics split by cohort downstream.
 #'
 #' @param model Fitted model: a `cv.glmnet`, an `npc` classifier, or a `glm`.
 #' @param x_selected Numeric matrix of (already transformed) selected features.
@@ -33,8 +35,8 @@ NULL
   if (inherits(model, "cv.glmnet")) {
     x_mat <- as.matrix(x_selected)
 
-    # Add cohort dummies if the model was trained with them, zeroed so that
-    # prediction is cohort-agnostic.
+    # Add the cohort indicator columns the model was trained with, zeroed so
+    # that prediction is cohort-agnostic.
     meta <- .panel_model_meta(model)
     if (!is.null(meta$cohort_info)) {
       n_dummies <- meta$cohort_info$n_dummies
@@ -76,15 +78,27 @@ NULL
       newdata <- newdata[, feature_cols, drop = FALSE]
     }
 
-    # If the model was trained with a cohort covariate, always use the reference
-    # level so predictions are cohort-agnostic (matching the glmnet path).
+    # A cohort term is scored with its contrast columns set to zero. Models
+    # are fitted with sum-to-zero contrasts (see .glm_cohort_adjusted()), so
+    # this is the mean cohort intercept and predictions do not depend on the
+    # cohort of the new samples or on how the training cohorts were named.
     if (".cohort" %in% model_cols) {
       train_cohort_levels <- levels(model$model$.cohort)
       newdata$.cohort <- factor(rep(train_cohort_levels[1L], nrow(newdata)),
                                 levels = train_cohort_levels)
     }
-
-    preds <- stats::predict(model, newdata = newdata, type = "response")
+    design <- stats::model.matrix(
+      stats::delete.response(stats::terms(model)), data = newdata,
+      contrasts.arg = model$contrasts
+    )
+    design[, attr(design, "assign") ==
+             match(".cohort", attr(stats::terms(model), "term.labels"),
+                   nomatch = -1L)] <- 0
+    coefs <- stats::coef(model)
+    # Aliased terms have NA coefficients; predict.glm() treats them as zero.
+    coefs[is.na(coefs)] <- 0
+    preds <- stats::family(model)$linkinv(drop(design[, names(coefs),
+                                                      drop = FALSE] %*% coefs))
   } else {
     stop("Unknown model type: ", class(model)[1L], call. = FALSE)
   }

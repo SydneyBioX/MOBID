@@ -195,6 +195,10 @@ build_objectives <- function(metrics,
           dots <- dots[names(dots) %in% fun_formals]
         }
       }
+      # Arguments given at call time (e.g. `cutoff_prob` from
+      # evaluate_panel()) override the parameters stored with the objective.
+      extras_filtered <- extras_filtered[setdiff(names(extras_filtered),
+                                                 names(dots))]
       args <- c(
         list(truth = truth, scores = estimate, selected = selected),
         extras_filtered,

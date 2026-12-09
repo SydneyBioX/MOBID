@@ -6,6 +6,7 @@
 #' `panel_summarization.R`.
 #'
 #' @name feature_stability_analysis
+#' @noRd
 NULL
 
 #' Analyze Feature Selection Stability Across Pareto Solutions

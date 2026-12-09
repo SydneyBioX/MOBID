@@ -1,4 +1,4 @@
-# Tests for optimize_panel_transferable() and related functions
+# Tests for partitioned optimisation, calibration and related functions
 # See plan for test case descriptions
 
 # -----------------------------------------------------------------------------
@@ -204,35 +204,4 @@ test_that("single cohort is handled gracefully", {
   wv <- weighted_variance(calibrated)
   expect_equal(wv$sensitivity, 0)
   expect_equal(wv$specificity, 0)
-})
-
-
-test_that("optimize_panel_transferable() is a deprecated wrapper that auto-selects features and draws a seed", {
-  skip_slow_tests()
-
-  sim <- simulate_expression_data(p = 25, n = 200, k = 2, seed = 42)
-
-  warnings_seen <- character()
-  result <- withCallingHandlers(
-    optimize_panel_transferable(
-      x = sim$x_list,
-      y = sim$y_list,
-      max_features = 3,
-      feature_pool = NULL,
-      train_ratio = 0.7,
-      val_ratio = 0.2,
-      feature_transform = "none",
-      nsga_control = list(popSize = 10, maxiter = 6),
-      n_top_features = 10,
-      seed = NULL
-    ),
-    warning = function(w) {
-      warnings_seen <<- c(warnings_seen, conditionMessage(w))
-      invokeRestart("muffleWarning")
-    }
-  )
-
-  expect_true(any(grepl("deprecated", warnings_seen)))
-  expect_true(!is.null(result@control$heldout_x))
-  expect_true(is.numeric(result@control$seed) && length(result@control$seed) == 1L)
 })

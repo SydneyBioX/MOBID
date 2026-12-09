@@ -5,6 +5,7 @@
 #' rule-out diagnostic.
 #'
 #' @name ruleout_features
+#' @noRd
 NULL
 
 #' Select Rule-Out Features by Specificity at a Sensitivity Target

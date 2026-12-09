@@ -16,7 +16,7 @@
 simulate_expression_data <- function(p = 50L, n = 200L, k = 4L, seed = NULL,
                                      shift_scale = 0.6) {
   if (!is.null(seed)) {
-    set.seed(seed)
+    withr::local_seed(seed)
   }
 
   dataset_ids <- seq_len(k)
@@ -83,8 +83,7 @@ simulate_expression_data <- function(p = 50L, n = 200L, k = 4L, seed = NULL,
     y_list[[i]] <- y_vec
   }
 
-  names(x_list) <- sprintf("x%d", dataset_ids)
-  names(y_list) <- sprintf("y%d", dataset_ids)
+  names(x_list) <- names(y_list) <- sprintf("cohort%d", dataset_ids)
 
   list(
     x_list = x_list,

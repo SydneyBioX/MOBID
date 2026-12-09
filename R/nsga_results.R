@@ -18,9 +18,10 @@ NULL
 #' wide-format solutions data frame (one row per solution, list columns for
 #' `base_features`/`features`, one numeric column per objective).
 #'
-#' Re-evaluation can shift metrics relative to the NSGA run (e.g. non-deterministic
-#' inner CV in glmnet), which can turn a rank-1 solution into a dominated one; the
-#' post-filter removes those via `.filter_dominated()`.
+#' Scoring is deterministic for a given run, so re-evaluation reproduces the
+#' values the search saw. `.filter_dominated()` is still applied because the
+#' rank-1 set of a population that has not converged can contain panels that
+#' are dominated once duplicates are collapsed.
 #'
 #' @param nsga_result The object returned by `rmoo::nsga2()` / `rmoo::nsga3()`.
 #' @param evaluate Function mapping a decision vector to a solution list with
@@ -35,7 +36,10 @@ NULL
 #' @noRd
 .build_pareto_solutions_df <- function(nsga_result, evaluate, objectives,
                                        objective_directions,
-                                       infeasible_msg = "No solutions satisfied the supplied constraints.") {
+                                       infeasible_msg = paste(
+    "No candidate on the final front could be scored and satisfied the",
+    "supplied constraints."
+  )) {
   # Filter to Pareto-optimal solutions (front rank == 1). rmoo returns the full
   # population; a single solution comes back as a vector, so re-matrixify.
   optimal_idx <- which(nsga_result@front == 1)
@@ -48,7 +52,11 @@ NULL
     evaluate(pareto_pop[i, ])
   })
 
-  feasible_vec <- vapply(solutions, `[[`, logical(1), "feasible")
+  # A solution with an undefined metric is treated like an infeasible one;
+  # the search already penalises both.
+  feasible_vec <- vapply(solutions, function(sol) {
+    isTRUE(sol$feasible) && all(is.finite(sol$metrics))
+  }, logical(1))
   if (!any(feasible_vec)) {
     stop(infeasible_msg, call. = FALSE)
   }
@@ -88,9 +96,7 @@ NULL
 
 #' Remove dominated solutions from a metric matrix
 #'
-#' Re-evaluation of Pareto-front candidates can shift metric values (e.g. due
-#' to non-deterministic inner CV in glmnet), introducing dominated solutions.
-#' This function returns the indices of non-dominated rows.
+#' Returns the indices of the non-dominated rows of a metric matrix.
 #'
 #' @param metric_matrix Numeric matrix (rows = solutions, cols = objectives).
 #' @param directions Named character vector with "maximize" or "minimize" per objective.
@@ -100,30 +106,8 @@ NULL
   n <- nrow(metric_matrix)
   if (n <= 1L) return(seq_len(n))
 
-  dominated <- logical(n)
-  for (i in seq_len(n)) {
-    if (dominated[i]) next
-    for (j in seq_len(n)) {
-      if (i == j || dominated[j]) next
-      # Check if j dominates i: j is >= on all objectives and > on at least one
-      j_at_least <- TRUE
-      j_strictly <- FALSE
-      for (k in seq_len(ncol(metric_matrix))) {
-        vi <- metric_matrix[i, k]
-        vj <- metric_matrix[j, k]
-        if (directions[k] == "maximize") {
-          if (vj < vi) { j_at_least <- FALSE; break }
-          if (vj > vi) j_strictly <- TRUE
-        } else {
-          if (vj > vi) { j_at_least <- FALSE; break }
-          if (vj < vi) j_strictly <- TRUE
-        }
-      }
-      if (j_at_least && j_strictly) {
-        dominated[i] <- TRUE
-        break
-      }
-    }
-  }
-  which(!dominated)
+  # ecr::nondominated() expects a minimisation problem with one point per
+  # column, so flip the sign of the objectives that are maximised.
+  flip <- ifelse(directions == "maximize", -1, 1)
+  which(ecr::nondominated(t(metric_matrix) * flip))
 }

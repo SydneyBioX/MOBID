@@ -6,6 +6,7 @@
 #' implementation detail.
 #'
 #' @name ruv_features_helpers
+#' @noRd
 NULL
 
 

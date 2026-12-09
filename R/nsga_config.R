@@ -7,6 +7,10 @@
 #' @noRd
 NULL
 
+# Largest number of features optimize_panel() will search without an explicit
+# `feature_pool`.
+.MAX_UNFILTERED_POOL <- 500L
+
 #' Normalize Constraints to Standard Format
 #'
 #' Processes constraint specifications into a standardized list format.
@@ -61,7 +65,8 @@ NULL
 #' @noRd
 .get_adaptive_nsga_defaults <- function(n_features, algorithm = "NSGA-III") {
   # Base parameters that don't change with problem size
-  # Note: rmoo uses SBX crossover (nc=20) and polynomial mutation (nm=0.2) by default
+  # rmoo supplies tournament selection and SBX crossover; mutation is MOBID's
+  # own panel-aware operator (see .make_panel_mutation()).
   base_params <- list(
     pcrossover = 0.7,
     pmutation = 0.2
@@ -76,7 +81,6 @@ NULL
     } else if (n_features <= 250) {
       adaptive_params <- list(popSize = 256, maxiter = 350)
     } else {
-      warning("Feature pool size is very large. NSGA-III may take a long time to run. Consider feature selection to reduce feature pool size.")
       adaptive_params <- list(popSize = 504, maxiter = 700)
     }
   } else {
@@ -88,7 +92,6 @@ NULL
     } else if (n_features <= 250) {
       adaptive_params <- list(popSize = 192, maxiter = 300)
     } else {
-      warning("Feature pool size is very large. NSGA-II may take a long time to run. Consider feature selection to reduce feature pool size.")
       adaptive_params <- list(popSize = 256, maxiter = 500)
     }
   }
@@ -129,17 +132,13 @@ NULL
 #' @param n_suggestions Number of suggestion vectors to generate.
 #' @param min_features Minimum number of features to include (active weights).
 #' @param max_features Maximum number of features to include.
-#' @param seed Optional integer seed for reproducibility.
 #' @return Matrix with `n_suggestions` rows and `n_features` columns, where
 #'   each row is a weight vector with varying numbers of high/low values.
 #' @noRd
 .generate_sparse_suggestions <- function(n_features,
                                          n_suggestions = 20L,
                                          min_features = 2L,
-                                         max_features = 10L,
-                                         seed = NULL) {
-  if (!is.null(seed)) set.seed(seed)
-
+                                         max_features = 10L) {
   target_sizes <- unique(round(seq(min_features, max_features,
     length.out = n_suggestions
   )))
@@ -178,13 +177,104 @@ NULL
   }
 }
 
+#' Panel-Aware Mutation Operator
+#'
+#' rmoo 0.3.2's default polynomial mutation is called with the row index of
+#' the parent and loops over `length(parent)`, i.e. over one gene, so it only
+#' ever perturbs the first decision variable. Left in place, a feature that
+#' has a low weight in every member of the initial population can never
+#' enter a panel. This operator replaces it.
+#'
+#' Only the ranking of the largest weights decides which panel a decision
+#' vector decodes to, so the operator acts on the decoded panel directly.
+#' One of three moves is drawn with equal probability:
+#'
+#' * swap: a feature inside the panel exchanges its weight with a feature
+#'   outside it (same panel size, one feature replaced);
+#' * add: a feature outside the panel receives a weight drawn from the range
+#'   of the weights inside it;
+#' * drop: a feature inside the panel receives the weight of a randomly
+#'   chosen feature outside it.
+#'
+#' Features entering the panel are drawn uniformly from the pool, which
+#' makes every feature reachable whatever the initial population was.
+#'
+#' @param selector Function mapping a decision vector to the indices of the
+#'   selected panel.
+#' @return A function with rmoo's mutation signature `(object, parent)`
+#'   returning the mutated decision vector.
+#' @noRd
+.make_panel_mutation <- function(selector) {
+  force(selector)
+  function(object, parent) {
+    weights <- as.vector(object@population[parent, ])
+    inside <- selector(weights)
+    outside <- setdiff(seq_along(weights), inside)
+    if (!length(outside) || !length(inside)) {
+      return(weights)
+    }
+    pick <- function(idx) idx[sample.int(length(idx), 1L)]
+    move <- sample.int(3L, 1L)
+    if (move == 1L) {
+      i_out <- pick(inside)
+      i_in <- pick(outside)
+      weights[c(i_in, i_out)] <- weights[c(i_out, i_in)]
+    } else if (move == 2L) {
+      inside_range <- range(weights[inside])
+      weights[pick(outside)] <- stats::runif(1L, inside_range[1L],
+                                             inside_range[2L])
+    } else {
+      weights[pick(inside)] <- weights[pick(outside)]
+    }
+    weights
+  }
+}
+
+#' Validate User-Supplied NSGA Control Parameters
+#'
+#' rmoo passes unknown arguments on to the fitness function, where they are
+#' silently swallowed, so a misspelt `popsize` would be ignored. This check
+#' rejects names rmoo does not know and arguments [optimize_panel()] sets
+#' itself.
+#'
+#' @param nsga_control User-supplied list.
+#' @param algorithm `"NSGA-II"` or `"NSGA-III"`.
+#' @return `nsga_control`, invisibly.
+#' @noRd
+.validate_nsga_control <- function(nsga_control, algorithm) {
+  if (!length(nsga_control)) {
+    return(invisible(nsga_control))
+  }
+  if (!is.list(nsga_control) || is.null(names(nsga_control)) ||
+      any(!nzchar(names(nsga_control)))) {
+    stop("`nsga_control` must be a named list.", call. = FALSE)
+  }
+  rmoo_fun <- if (algorithm == "NSGA-II") rmoo::nsga2 else rmoo::nsga3
+  reserved <- c("type", "fitness", "nObj", "lower", "upper", "nBits",
+                "monitor", "summary", "suggestions", "names", "seed", "...")
+  allowed <- setdiff(names(formals(rmoo_fun)), reserved)
+  unknown <- setdiff(names(nsga_control), allowed)
+  if (length(unknown)) {
+    stop(
+      "Unknown or reserved `nsga_control` entries for ", algorithm, ": ",
+      paste(unknown, collapse = ", "), ". Allowed entries: ",
+      paste(allowed, collapse = ", "), ".",
+      call. = FALSE
+    )
+  }
+  for (arg in intersect(c("popSize", "maxiter"), names(nsga_control))) {
+    .validate_positive_integer(nsga_control[[arg]],
+                               paste0("nsga_control$", arg))
+  }
+  invisible(nsga_control)
+}
+
 #' Assemble NSGA Parameters and Run the Search
 #'
 #' Shared back half of every `fitness_mode` of [optimize_panel()]: builds the
-#' rmoo parameter list, adds NSGA-III reference points when needed,
-#' optionally seeds the RNG, seeds the initial population with sparse
-#' suggestions spanning panel sizes, and dispatches to [rmoo::nsga2()] or
-#' [rmoo::nsga3()].
+#' rmoo parameter list, adds NSGA-III reference points when needed, starts
+#' the initial population from sparse suggestions spanning panel sizes, and
+#' dispatches to [rmoo::nsga2()] or [rmoo::nsga3()].
 #'
 #' @param algorithm `"NSGA-II"` or `"NSGA-III"`.
 #' @param fitness Fitness function passed to rmoo.
@@ -194,15 +284,12 @@ NULL
 #' @param monitor Monitor function or `FALSE`.
 #' @param min_features,max_features Panel size bounds for the sparse
 #'   suggestions.
-#' @param seed Optional seed forwarded to the suggestion generator.
-#' @param set_seed Logical; when `TRUE`, validate `seed` and call
-#'   [set.seed()] before generating suggestions (the transferable pipeline
-#'   seeds earlier, at partitioning).
+#' @param mutation Mutation operator from `.make_panel_mutation()`.
 #' @return The raw rmoo result object.
 #' @noRd
 .run_nsga <- function(algorithm, fitness, n_objectives, decision_dim,
                       nsga_args, monitor, min_features, max_features,
-                      seed = NULL, set_seed = FALSE) {
+                      mutation = NULL) {
   nsga_params <- c(
     list(
       type = "real-valued",
@@ -221,22 +308,34 @@ NULL
     nsga_params$n_partitions <- .compute_nsga3_partitions(n_objectives)
   }
 
-  if (set_seed && !is.null(seed)) {
-    if (!is.numeric(seed) || length(seed) != 1L) {
-      stop("`seed` must be a single integer value.", call. = FALSE)
-    }
-    set.seed(as.integer(seed))
+  if (!is.null(mutation) && is.null(nsga_args$mutation)) {
+    nsga_params$mutation <- mutation
   }
 
-  # Seed the initial population with solutions spanning min to max features
+  if (algorithm == "NSGA-III") {
+    n_reference <- choose(nsga_params$n_partitions + n_objectives - 1L,
+                          n_objectives - 1L)
+    if (is.null(nsga_args$reference_dirs) &&
+        nsga_params$popSize < n_reference) {
+      warning(
+        "NSGA-III uses ", n_reference, " reference directions for ",
+        n_objectives, " objectives (n_partitions = ",
+        nsga_params$n_partitions, ") but popSize is ", nsga_params$popSize,
+        ". Increase `nsga_control$popSize` or lower ",
+        "`nsga_control$n_partitions` so each direction can hold a solution.",
+        call. = FALSE
+      )
+    }
+  }
+
+  # Start the initial population from solutions spanning min to max features
   n_suggestions <- min(20L, nsga_params$popSize %/% 4L)
   if (n_suggestions >= 2L) {
     nsga_params$suggestions <- .generate_sparse_suggestions(
       n_features = decision_dim,
       n_suggestions = n_suggestions,
       min_features = min_features,
-      max_features = max_features,
-      seed = seed
+      max_features = max_features
     )
   }
 
