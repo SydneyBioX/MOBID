@@ -101,8 +101,9 @@ vignette:
 3. A search is not automatically better than a simpler method. When the
    only criteria are discrimination and panel size, a lasso path stopped
    at a few non-zero coefficients, or forward selection, is a strong and
-   far cheaper baseline, and it is worth running one alongside. The
-   multi-objective search is aimed at what those methods cannot express:
+   far cheaper baseline, and it is worth running one alongside, as is done
+   [below](#baseline). The multi-objective search is aimed at what those
+   methods cannot express:
    criteria that are not a likelihood, such as discrimination in the
    worst cohort or specificity at a fixed sensitivity, several of them at
    once, model terms built from transformed features, and a set of
@@ -130,6 +131,7 @@ library(SummarizedExperiment)
 | Choose objectives | `define_objectives()`, `min_metric_constraint()` | list of objectives |
 | Search the pool | `optimize_panel()` | `OptimizationResult` (the Pareto front) |
 | Inspect the front | `summarize_solutions()`, `analyze_feature_stability()` | data frames |
+| Look beyond the front | `evaluated_panels()` | every panel the search scored |
 | Fit one panel | `fit_panel()` | `BiomarkerPanelResult` |
 | Estimate performance | `evaluate_panel()`, `evaluate_panel_by_cohort()` | metrics on new samples |
 | Fix a threshold | `calibrate_panel()` | `TransferablePanelResult` |
@@ -247,7 +249,8 @@ objectives <- define_objectives(c("auc", "min_cohort_auc", "num_features"))
 vapply(objectives, function(objective) objective$direction, character(1))
 ```
 
-A rule-out test would instead use
+Without an `objectives` argument, `optimize_panel()` uses `auc` and
+`num_features`. A rule-out test would instead use
 `define_objectives("specificity_at_sensitivity", params = list(specificity_at_sensitivity = list(target_sensitivity = 0.95)))`.
 Hard requirements are expressed as constraints, for example
 `min_metric_constraint("auc", 0.7)`, and custom metrics are added with
@@ -312,7 +315,10 @@ The arguments, in turn:
   time; start small and increase the budget while the front keeps
   improving (see [Has the search converged?](#convergence)).
   `n_partitions` sets the number of NSGA-III reference directions, which
-  should not exceed `popSize`.
+  should not exceed `popSize`. The argument `max_evaluations` bounds the
+  run directly: it is the largest number of distinct panels the search
+  may fit, after which the search stops and returns the front found so
+  far.
 * `seed` makes the partition, the resampling folds and the search
   reproducible for this call, and leaves the session's random number
   stream untouched.
@@ -355,6 +361,60 @@ than features that appear once.
 analyze_feature_stability(result)
 ```
 
+## Panels the front leaves out {#near-optimal}
+
+The front keeps, for each trade-off, the panel with the best values. The
+search scored many more panels, and most of the differences between them
+are smaller than the uncertainty of the estimates. For a classifier that
+is fixed in advance, the standard error of an AUC follows from the
+number of cases and controls (Hanley and McNeil, 1982, *Radiology*
+143:29-36).
+
+```{r auc-se}
+auc_se <- function(auc, n_cases, n_controls) {
+    q1 <- auc / (2 - auc)
+    q2 <- 2 * auc^2 / (1 + auc)
+    sqrt((auc * (1 - auc) + (n_cases - 1) * (q1 - auc^2) +
+        (n_controls - 1) * (q2 - auc^2)) / (n_cases * n_controls))
+}
+n_class <- table(training_data(result)$y)
+auc_se(0.95, n_cases = n_class[["Yes"]], n_controls = n_class[["No"]])
+```
+
+A cross-validated AUC is less precise than that, because the models
+differ between folds. A gap of 0.02 between two panels is therefore of
+the order of one standard error, and the panel with the highest value
+among more than a hundred is partly there by chance.
+`evaluated_panels()` returns every panel the search scored, and with
+`within` only the panels whose value is within that tolerance of the
+best panel of the same size.
+
+```{r near-optimal}
+close <- evaluated_panels(result, within = 0.02)
+table(close$n_features)
+```
+
+The front holds `r sum(front$n_features == 4)` of the
+`r sum(close$n_features == 4)` panels of four features in this set. The
+column `gap` is the distance from the best panel of that size, and
+`solution_id` is filled for the panels that are on the front.
+
+```{r near-optimal-four}
+four <- close[close$n_features == 4, ]
+four[, c("auc", "min_cohort_auc", "gap", "solution_id")]
+sort(table(unlist(four$base_features)), decreasing = TRUE)
+```
+
+A feature that is in nearly all of these panels is hard to replace. The
+others can be exchanged for one another at a cost too small to measure
+with these data, which leaves room to choose on other grounds, such as an
+assay that already
+exists or a transcript that is abundant enough to measure reliably. Any
+panel of the archive can be fitted in the same way as a solution of the
+front, with `fit_panel(result, features = four$base_features[[2]])`. Its
+search-time value is as optimistic as those of the front, so it needs
+the same test on independent samples.
+
 ## Has the search converged? {#convergence}
 
 With `record_history = TRUE` the hypervolume dominated by the front can
@@ -370,7 +430,9 @@ plot(trace$generation, trace$hypervolume, type = "b",
 The result also records what the search cost. Time is spent on fitting
 and scoring panels the search has not seen before, so the number of
 distinct panels is the unit to budget in: a short run gives the cost of
-one panel, and with it an estimate for a larger `nsga_control`.
+one panel, and with it an estimate for a larger `nsga_control` or a
+value for `max_evaluations`. A search that would take more than a minute
+prints its own projection after the first generation.
 
 ```{r search-stats}
 stats <- control_parameters(result)$search_stats
@@ -444,6 +506,76 @@ The AUC is similar across cohorts, but sensitivity and specificity at the
 default cutoff of 0.5 are not. Ranking samples transfers between cohorts
 more readily than a probability threshold does, which is why the
 threshold deserves its own step.
+
+## A lasso baseline {#baseline}
+
+The introduction recommended running a simpler method alongside the
+search. The lasso path is the natural candidate: as its penalty is
+relaxed, features enter the model a few at a time, so one fit yields a
+model of nearly every size. We give it the same information as the
+search, namely the training samples and the pool stored on the result,
+so that it too has seen neither the held-out share nor the test cohort.
+The candidate models of the search contain an intercept for each cohort.
+Centring every feature within its cohort gives the lasso the equivalent
+and does not use the outcome.
+
+```{r baseline, message = FALSE}
+library(glmnet)
+train <- training_data(result)
+centred <- train$x - apply(train$x, 2, ave, train$cohort)
+path <- glmnet(centred, train$y, family = "binomial", nlambda = 400)
+
+# The least penalised model of each size, up to six features
+sizes <- sort(unique(path$df[path$df > 0 & path$df <= 6]))
+steps <- vapply(sizes, function(size) max(which(path$df == size)),
+                integer(1))
+```
+
+Each model is scored on the test cohort. Within a single cohort the AUC
+depends only on the order of the scores, so the test cohort needs no
+centring.
+
+```{r baseline-test}
+test_x <- t(assay(test))[, colnames(train$x)]
+scores <- predict(path, test_x, s = path$lambda[steps])
+lasso <- data.frame(
+    n_features = sizes,
+    auc_test_lasso = apply(scores, 2, function(score) {
+        as.numeric(pROC::auc(test$status, score, levels = c("No", "Yes"),
+                             direction = "<", quiet = TRUE))
+    })
+)
+searched <- data.frame(
+    n_features = front$n_features,
+    auc_test_search = on_test$auc
+)
+round(merge(searched, lasso, by = "n_features", all = TRUE), 3)
+```
+
+Read the table with the size of the test cohort in mind.
+
+```{r baseline-se}
+n_test <- table(test$status)
+auc_se(0.95, n_cases = n_test[["Yes"]], n_controls = n_test[["No"]])
+```
+
+A difference of a few hundredths between two AUCs estimated on
+`r ncol(test)` samples, in either direction, is within sampling error,
+and the table makes several such comparisons (`pROC::roc.test()` with
+`paired = TRUE` is the formal test for one of them). The table gives no
+reason to prefer either method on discrimination and panel size, and the
+lasso path took a fraction of a second where the search spent
+`r round(stats$seconds_total)` seconds. When those two criteria are all
+that matter, the lasso panel is the simpler choice.
+
+The table covers only what both methods can do. It leaves out the other
+objective of this search, discrimination in the worst cohort, and
+everything else a penalised likelihood does not target: metrics at a
+fixed operating point, hard constraints, model terms built from ratios
+of features, and the [set of near-equivalent panels](#near-optimal) of
+each size. Whether these matter depends on the test being developed.
+Running the baseline shows what the additional machinery buys for the
+data at hand.
 
 # Calibrating the classification threshold
 

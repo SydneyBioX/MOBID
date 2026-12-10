@@ -93,7 +93,9 @@ evaluate_panel(panel, test_x, test_y)$metrics
 
 The search budget above is small so that the example runs in about half a
 minute. Leave `nsga_control` empty to use a budget scaled to the size of the
-pool.
+pool, and set `max_evaluations` to cap the number of distinct panels the
+search may fit. Without `objectives`, the search maximises `auc` and
+minimises `num_features`.
 
 ### SummarizedExperiment input
 
@@ -163,6 +165,7 @@ per_cohort_metrics(calibrated)
 | `optimize_panel()` | Run NSGA-II/III and return an `OptimizationResult` holding the Pareto front |
 | `summarize_solutions()` | Tabulate the front: objectives and panel size of every solution |
 | `analyze_feature_stability()` | Count how often each feature appears across the front |
+| `evaluated_panels()` | List every panel the search scored, or those close to the best of each size |
 | `fit_panel()` | Fit the model of one solution and return a `BiomarkerPanelResult` |
 | `evaluate_panel()` | Score a fitted panel on independent samples |
 | `evaluate_pareto_solutions()` | Score every solution of the front on independent samples |
@@ -222,6 +225,39 @@ result <- optimize_panel(
 NSGA-III (the default) keeps the front spread along reference directions and
 suits three or more objectives. NSGA-II uses crowding distance and is
 adequate for two; select it with `algorithm = "NSGA-II"`.
+
+**Are there other panels as good as the ones on the front?**
+
+Usually, yes. The front keeps the best panel for each trade-off, and with a
+few dozen samples per class the panels just behind it cannot be told apart
+from it. `evaluated_panels()` lists them:
+
+```r
+close <- evaluated_panels(result, within = 0.02)
+panel <- fit_panel(result, features = close$base_features[[2]])
+```
+
+**How long will a search take?**
+
+Run time is the number of distinct panels fitted times the cost of one fit,
+which depends on the data. A search that would take more than a minute
+prints a projection after its first generation, and `max_evaluations` sets
+an upper limit:
+
+```r
+result <- optimize_panel(train_x, train_y, feature_pool = pool,
+                         max_evaluations = 2000)
+control_parameters(result)$search_stats
+```
+
+**Is the search better than a lasso?**
+
+Not necessarily. When discrimination and panel size are the only criteria,
+a lasso path stopped at a few features is a strong baseline and takes a
+fraction of the time; the vignette runs one next to the search. The search
+is for criteria a penalised likelihood does not express, such as the AUC in
+the worst cohort or specificity at a fixed sensitivity, and for a set of
+alternative panels of each size.
 
 **How do I add an objective?**
 

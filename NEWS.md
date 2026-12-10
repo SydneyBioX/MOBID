@@ -27,9 +27,24 @@ distributed from GitHub, and several of the changes below alter results.
   been partitioned, on the training and validation samples only, so the
   held-out share stays independent of feature selection and
   `calibrate_panel()` keeps its false-positive guarantee.
+* `evaluated_panels()` returns every distinct panel a search scored, with
+  its objective values and whether any other scored panel dominates it. The
+  panels are stored in the new `archive` slot of `OptimizationResult`. With
+  `within`, it returns the panels whose value is within a tolerance of the
+  best panel of the same size: with the sample sizes of omics studies these
+  cannot be told apart from the best one, so the choice between them can
+  be made on other grounds. `fit_panel(result, features = ...)` fits any of
+  them.
+* `optimize_panel()` gains `max_evaluations`, the largest number of
+  distinct panels the search may fit. When it is reached the search stops
+  at the end of the generation and returns the front found so far.
+* A search that would take more than a minute says so after its first
+  generation, with the time the remaining budget would take at the speed
+  measured so far.
 * `control_parameters(result)$search_stats` records the fitness calls, the
-  distinct panels scored and the time a search took, and `show()` reports
-  the first two. The warning for pools of more than 250 features states the
+  distinct panels scored, the time a search took, the generations completed
+  and whether `maxiter` or `max_evaluations` ended it. `show()` reports the
+  budget used. The warning for pools of more than 250 features states the
   default budget.
 * New objective `stratified_auc`: the probability that a case scores higher
   than a control of the same cohort. With a cohort intercept in the model,
@@ -50,6 +65,18 @@ distributed from GitHub, and several of the changes below alter results.
 
 ## Changes that alter results
 
+* The default objectives of `optimize_panel()` and `define_objectives()`
+  are `auc` and `num_features`. `optimize_panel()` used `sensitivity`,
+  `specificity` and `num_features`, with the first two taken at a
+  probability cut-off of 0.5; `define_objectives()` used the first two.
+  Those values depend on how well the candidate model is calibrated and on
+  the fraction of cases, and with a few dozen samples per class they change
+  by several percentage points when one sample crosses the cut-off. The AUC
+  does not depend on a cut-off, and the threshold is chosen afterwards with
+  `calibrate_panel()` or `find_threshold_for_sensitivity()`. Pass
+  `define_objectives(c("sensitivity", "specificity", "num_features"))` for
+  the previous behaviour. `plot_pareto_evolution()` plots the first two
+  objectives of the search unless `x_metric` and `y_metric` are given.
 * `optimize_panel()` no longer seeds the random number generator by default
   (`seed = NULL`). A supplied `seed` is scoped to the call and leaves the
   global random number stream as it found it.
@@ -141,10 +168,18 @@ distributed from GitHub, and several of the changes below alter results.
   arguments, and a metric declared as `function(truth, scores)` is no longer
   passed arguments it does not accept.
 
+## Dependencies
+
+* `ecr` is no longer imported. It was used for one dominance filter, which
+  is now done in the package, and it brought in twenty further packages.
+
 ## Documentation
 
 * The vignette is rewritten around a leak-free workflow: a cohort is held
   out before feature pre-selection and used once, at the end.
+* The vignette compares the panels of the search with a lasso path given
+  the same samples and the same feature pool, and shows how to list the
+  panels that are close to the best of each size.
 * Every exported function has a runnable example.
 * The `select_*_features()` pages state the scale the input is expected on
   and explain why pre-selection on the samples later used for validation
