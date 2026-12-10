@@ -129,12 +129,17 @@ result <- optimize_panel(
 Set `train_ratio` below 1 to hold back a stratified share of every cohort.
 The search never sees those samples, and `calibrate_panel()` uses them to
 choose a threshold whose false-positive rate is at most `np_alpha` with
-probability at least `1 - np_delta` (the Neyman-Pearson guarantee):
+probability at least `1 - np_delta` (the Neyman-Pearson guarantee). The
+guarantee needs the held-back samples to be untouched by feature selection
+as well, so pass the selector as a function: it is then run after the
+samples have been set aside.
 
 ```r
 result <- optimize_panel(
     train_x, train_y,
-    feature_pool = pool,
+    feature_pool = function(x_list, y_list) {
+        select_de_features(x_list, y_list, n_features = 30)
+    },
     train_ratio = 0.7
 )
 panel <- fit_panel(result)
@@ -174,6 +179,7 @@ per_cohort_metrics(calibrated)
 | `pauc` | Partial AUC over the high-sensitivity region | maximize |
 | `specificity_at_sensitivity` | Specificity at a required sensitivity | maximize |
 | `num_features` | Number of features measured | minimize |
+| `stratified_auc` | AUC comparing cases with controls of the same cohort | maximize |
 | `min_cohort_auc` | AUC in the worst cohort | maximize |
 | `cohort_auc_gap` | Largest difference in AUC between cohorts | minimize |
 | `cohort_auc_var` | Variance of the per-cohort AUCs | minimize |

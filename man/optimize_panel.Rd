@@ -53,14 +53,16 @@ pairwise transform (fewer features give fewer than two model columns), 2
 when \code{regularized = TRUE} otherwise, and 1 when \code{regularized = FALSE}.
 \code{NULL} removes the cap (panels may use the whole \code{feature_pool}).}
 
-\item{feature_pool}{Optional subset of base feature identifiers (names or
-integer indices) to consider during optimization. These are the original
-feature names before any transformation. When using pairwise transforms,
-transformed labels like \code{"A--B"} are also accepted and will be mapped
-back to their constituent base features. Each cohort is subset to these
-columns; no further selection is applied. Defaults to \code{NULL}, which
-searches every shared feature and is an error when there are more than
-500 of them (see Details).}
+\item{feature_pool}{The base features to search: names or integer
+indices of the original features, before any transformation, or a
+function that selects them. With a pairwise transform, labels such as
+\code{"A--B"} are also accepted and mapped back to their constituent
+features. Each cohort is subset to these columns; no further selection
+is applied. A function is called as \code{feature_pool(x_list, y_list)} with
+per-cohort lists of feature matrices and responses holding only the
+samples used for the search, never the held-out share, and must return
+feature names (see Details). Defaults to \code{NULL}, which searches every
+shared feature and is an error when there are more than 500 of them.}
 
 \item{feature_transform}{Transformation applied to selected features
 after base feature selection. The NSGA algorithm selects base features,
@@ -212,6 +214,19 @@ request a held-out share with \code{train_ratio + val_ratio < 1} and use
 \code{\link[=evaluate_pareto_solutions]{evaluate_pareto_solutions()}} or \code{\link[=evaluate_panel]{evaluate_panel()}}, or evaluate on an
 independent cohort.
 
+The \verb{select_*_features()} functions use the outcome. A pool chosen from
+all samples therefore carries information about the samples that
+\code{train_ratio + val_ratio < 1} later sets aside: on data with no signal at
+all the "held-out" AUC is then well above 0.5, and the false-positive
+guarantee of \code{\link[=calibrate_panel]{calibrate_panel()}} no longer holds. To keep the held-out
+share independent, either set samples aside yourself before selecting
+features, or pass the selector as a function, for example
+\code{feature_pool = function(x_list, y_list) select_de_features(x_list, y_list, n_features = 50)}.
+\code{optimize_panel()} then partitions the samples first and runs the selector
+on the training and validation samples only. The metrics stored with the
+front remain optimistic either way, because the pool is chosen once from
+all the samples the search uses.
+
 Each candidate is scored by fitting a logistic model to its (transformed)
 features. With several cohorts the model includes a cohort intercept. In
 \code{fitness_mode = "cv"} and \code{"in_sample"} each sample is scored with the
@@ -219,6 +234,11 @@ intercept of its own cohort. In the validation and leave-one-cohort-out
 modes, and whenever a fitted panel is applied to new data, samples are
 scored at the average cohort intercept, so predictions never depend on
 which cohort a new sample comes from or on how cohorts are labelled.
+Because of the cohort intercept, the pooled \code{auc} in the \code{"cv"} and
+\code{"in_sample"} modes also credits a panel for telling apart cohorts that
+differ in their fraction of cases, which needs no feature at all. When the
+case fraction differs between cohorts, optimise \code{stratified_auc} instead:
+it compares cases only with controls of the same cohort.
 
 With \code{regularized = FALSE} a panel can separate a small training fold
 perfectly. The coefficients are then unbounded, but the left-out samples

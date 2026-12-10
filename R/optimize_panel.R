@@ -26,6 +26,19 @@
 #' [evaluate_pareto_solutions()] or [evaluate_panel()], or evaluate on an
 #' independent cohort.
 #'
+#' The `select_*_features()` functions use the outcome. A pool chosen from
+#' all samples therefore carries information about the samples that
+#' `train_ratio + val_ratio < 1` later sets aside: on data with no signal at
+#' all the "held-out" AUC is then well above 0.5, and the false-positive
+#' guarantee of [calibrate_panel()] no longer holds. To keep the held-out
+#' share independent, either set samples aside yourself before selecting
+#' features, or pass the selector as a function, for example
+#' `feature_pool = function(x_list, y_list) select_de_features(x_list, y_list, n_features = 50)`.
+#' `optimize_panel()` then partitions the samples first and runs the selector
+#' on the training and validation samples only. The metrics stored with the
+#' front remain optimistic either way, because the pool is chosen once from
+#' all the samples the search uses.
+#'
 #' Each candidate is scored by fitting a logistic model to its (transformed)
 #' features. With several cohorts the model includes a cohort intercept. In
 #' `fitness_mode = "cv"` and `"in_sample"` each sample is scored with the
@@ -33,6 +46,11 @@
 #' modes, and whenever a fitted panel is applied to new data, samples are
 #' scored at the average cohort intercept, so predictions never depend on
 #' which cohort a new sample comes from or on how cohorts are labelled.
+#' Because of the cohort intercept, the pooled `auc` in the `"cv"` and
+#' `"in_sample"` modes also credits a panel for telling apart cohorts that
+#' differ in their fraction of cases, which needs no feature at all. When the
+#' case fraction differs between cohorts, optimise `stratified_auc` instead:
+#' it compares cases only with controls of the same cohort.
 #'
 #' With `regularized = FALSE` a panel can separate a small training fold
 #' perfectly. The coefficients are then unbounded, but the left-out samples
@@ -62,14 +80,16 @@
 #'   pairwise transform (fewer features give fewer than two model columns), 2
 #'   when `regularized = TRUE` otherwise, and 1 when `regularized = FALSE`.
 #'   `NULL` removes the cap (panels may use the whole `feature_pool`).
-#' @param feature_pool Optional subset of base feature identifiers (names or
-#'   integer indices) to consider during optimization. These are the original
-#'   feature names before any transformation. When using pairwise transforms,
-#'   transformed labels like `"A--B"` are also accepted and will be mapped
-#'   back to their constituent base features. Each cohort is subset to these
-#'   columns; no further selection is applied. Defaults to `NULL`, which
-#'   searches every shared feature and is an error when there are more than
-#'   500 of them (see Details).
+#' @param feature_pool The base features to search: names or integer
+#'   indices of the original features, before any transformation, or a
+#'   function that selects them. With a pairwise transform, labels such as
+#'   `"A--B"` are also accepted and mapped back to their constituent
+#'   features. Each cohort is subset to these columns; no further selection
+#'   is applied. A function is called as `feature_pool(x_list, y_list)` with
+#'   per-cohort lists of feature matrices and responses holding only the
+#'   samples used for the search, never the held-out share, and must return
+#'   feature names (see Details). Defaults to `NULL`, which searches every
+#'   shared feature and is an error when there are more than 500 of them.
 #' @param feature_transform Transformation applied to selected features
 #'   after base feature selection. The NSGA algorithm selects base features,
 #'   then this transform is applied on-the-fly. Defaults to `"pairwise_ratios"`,
@@ -280,65 +300,14 @@ optimize_panel <- function(x, y,
   raw_x_mat <- .ensure_feature_colnames(inputs_raw$x)
   raw_feature_names <- colnames(raw_x_mat)
 
-  feature_pool_arg <- feature_pool
-  feature_pool_base <- raw_feature_names
-
-  if (is.null(feature_pool_arg)) {
-    if (length(raw_feature_names) > .MAX_UNFILTERED_POOL) {
-      stop(
-        "`feature_pool = NULL` would search all ", length(raw_feature_names),
-        " shared features. The search space grows with the pool, so reduce ",
-        "it first with one of the select_*_features() functions (e.g. ",
-        "select_de_features()) and pass the result as `feature_pool`. To ",
-        "search every feature regardless, pass their names explicitly.",
-        call. = FALSE
-      )
-    }
+  # A function-valued pool is a selector. It uses the labels, so it is run
+  # further down, once the held-out samples have been set aside.
+  pool_selector <- if (is.function(feature_pool)) feature_pool else NULL
+  feature_pool_base <- if (is.null(pool_selector)) {
+    .resolve_base_feature_pool(feature_pool, raw_feature_names,
+                               feature_transform)
   } else {
-    if (is.numeric(feature_pool_arg)) {
-      feature_pool_base <- .resolve_feature_pool(feature_pool_arg, raw_feature_names)
-    } else {
-      feature_pool_arg <- unique(feature_pool_arg)
-      missing_raw <- setdiff(feature_pool_arg, raw_feature_names)
-      if (!length(missing_raw)) {
-        feature_pool_base <- feature_pool_arg
-      } else if (
-        feature_transform != "none" &&
-        all(grepl("--", feature_pool_arg, fixed = TRUE))
-      ) {
-        components <- unique(unlist(strsplit(feature_pool_arg, "--", fixed = TRUE)))
-        missing_components <- setdiff(components, raw_feature_names)
-        if (length(missing_components)) {
-          stop(
-            "Feature(s) referenced in `feature_pool` not found in training data: ",
-            paste(missing_components, collapse = ", "),
-            call. = FALSE
-          )
-        }
-        feature_pool_base <- components
-      } else {
-        missing <- setdiff(feature_pool_arg, raw_feature_names)
-        stop(
-          "Feature(s) not found in `x`: ",
-          paste(missing, collapse = ", "),
-          call. = FALSE
-        )
-      }
-    }
-  }
-
-  # Note about pairwise transforms (no longer causes O(n^2) search space)
-  # With base-feature-first selection, search space is O(n), not O(n^2)
-  if (feature_transform %in% c("pairwise_ratios", "pairwise_log_ratios")) {
-    n_base_features <- length(feature_pool_base)
-    if (n_base_features > 200) {
-      message(
-        sprintf(
-          "Note: Searching %d base features with pairwise transform.",
-          n_base_features
-        )
-      )
-    }
+    raw_feature_names
   }
 
   # ---------------------------------------------------------------------------
@@ -366,6 +335,18 @@ optimize_panel <- function(x, y,
     )
     partition_info <- partitions$partition_info
 
+    if (!is.null(pool_selector)) {
+      # Training and validation rows: everything the search will see, and
+      # nothing from the held-out share.
+      feature_pool_base <- .select_pool_on_search_samples(
+        pool_selector,
+        x_list = Map(rbind, partitions$train_x, partitions$val_x),
+        y_list = Map(.bind_responses, partitions$train_y, partitions$val_y),
+        raw_feature_names = raw_feature_names,
+        feature_transform = feature_transform
+      )
+    }
+
     prepare_partition <- function(part_x, part_y) {
       .prepare_cohort_inputs(
         part_x, part_y,
@@ -387,6 +368,17 @@ optimize_panel <- function(x, y,
       NULL
     }
   } else {
+    if (!is.null(pool_selector)) {
+      is_list <- .is_cohort_list(x)
+      feature_pool_base <- .select_pool_on_search_samples(
+        pool_selector,
+        x_list = lapply(if (is_list) x else list(x),
+                        .extract_feature_matrix, assay = assay),
+        y_list = if (is_list) y else list(y),
+        raw_feature_names = raw_feature_names,
+        feature_transform = feature_transform
+      )
+    }
     train_inputs <- .prepare_cohort_inputs(
       x, y,
       assay = assay,
@@ -407,6 +399,21 @@ optimize_panel <- function(x, y,
 
   # Feature pool is now BASE features (not aggregated)
   feature_pool <- feature_pool_base
+
+  # Note about pairwise transforms (no longer causes O(n^2) search space)
+  # With base-feature-first selection, search space is O(n), not O(n^2)
+  if (feature_transform %in% c("pairwise_ratios", "pairwise_log_ratios")) {
+    n_base_features <- length(feature_pool_base)
+    if (n_base_features > 200) {
+      message(
+        sprintf(
+          "Note: Searching %d base features with pairwise transform.",
+          n_base_features
+        )
+      )
+    }
+  }
+
 
   if (!length(feature_pool)) {
     stop("`feature_pool` produced zero features.", call. = FALSE)
@@ -574,6 +581,13 @@ optimize_panel <- function(x, y,
     max_features = max_features,
     feature_pool = feature_pool,
     base_feature_pool = feature_pool_base,
+    # "search samples": chosen inside this call by a selector function that
+    # never saw the held-out share. "supplied": fixed by the caller.
+    feature_pool_source = if (is.null(pool_selector)) {
+      "supplied"
+    } else {
+      "search samples"
+    },
     algorithm = algorithm,
     nsga2 = nsga_args,  # Keep nsga2 name for backward compatibility
     feature_transform = feature_transform,

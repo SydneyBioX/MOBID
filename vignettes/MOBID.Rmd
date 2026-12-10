@@ -227,6 +227,11 @@ We ask for three things: overall discrimination (`auc`), discrimination
 in the worst cohort (`min_cohort_auc`) and few features (`num_features`).
 These criteria do not depend on a classification cutoff, which makes
 them stable objectives for small samples; the cutoff is set afterwards.
+The cohorts simulated here have the same fraction of cases. When they do
+not, replace `auc` by `stratified_auc`, which compares each case only
+with controls of its own cohort: the candidate models contain a cohort
+intercept, so the pooled `auc` is raised by differences in case fraction
+between cohorts even if no feature carries signal.
 
 ```{r objectives}
 objectives <- define_objectives(c("auc", "min_cohort_auc", "num_features"))
@@ -257,11 +262,23 @@ Two defaults matter for multi-cohort omics data:
 * `regularized = TRUE` fits the candidates by elastic net, which handles
   the collinear ratio terms.
 
+The search below also sets aside 30% of every training cohort, which is
+used later to calibrate the classification threshold. Those samples must
+not influence the pool either, and `select_de_features()` uses the
+outcome. We therefore pass the selector to `optimize_panel()` as a
+function. It is called with the samples that remain after the held-out
+share has been removed, as a list of feature matrices and a list of
+outcomes with one element per cohort, and returns the pool.
+
 ```{r optimise}
+select_pool <- function(x_list, y_list) {
+    select_de_features(x_list, y_list, n_features = 30)
+}
+
 result <- optimize_panel(
     training, "status",
     objectives = objectives,
-    feature_pool = pool,
+    feature_pool = select_pool,
     max_features = 6,
     train_ratio = 0.7,
     nsga_control = list(popSize = 28, maxiter = 8, n_partitions = 6),
@@ -273,9 +290,12 @@ result
 
 The arguments, in turn:
 
-* `train_ratio = 0.7` holds out 30% of every training cohort. The search
-  never sees these samples; they are stored on the result and used below
-  to calibrate the classification threshold.
+* `train_ratio = 0.7` holds out 30% of every training cohort. Neither the
+  selector nor the search sees these samples; they are stored on the
+  result and used below to calibrate the classification threshold. A pool
+  passed as names, such as `pool` above, is used as it is: if it was
+  chosen from all samples, the held-out share is no longer independent of
+  the panel.
 * `nsga_control` sets the search budget: `popSize` candidates per
   generation for `maxiter` generations. The budget here is small so that
   the vignette builds quickly. The defaults are much larger and, with a
@@ -506,7 +526,8 @@ many candidates scored on the same folds. In practice:
 * decide on the test samples, ideally a whole cohort, before looking at
   the outcome;
 * run `select_*_features()` and `optimize_panel()` on the remaining
-  samples only;
+  samples only, and when `optimize_panel()` itself holds samples back
+  with `train_ratio`, give it the selector as a function;
 * treat the metrics stored on the front as a means of comparing panels;
 * report `evaluate_panel()` on the test samples, once.
 

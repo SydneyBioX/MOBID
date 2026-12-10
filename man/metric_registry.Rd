@@ -44,11 +44,12 @@ which are most conveniently set for all of them at once through
 }
 
 
-Metrics that compare cohorts. They use the cohort labels that
+Metrics that use the cohorts. They use the cohort labels that
 \code{\link[=optimize_panel]{optimize_panel()}} supplies when the input is a list of cohorts. With a
-single cohort \code{min_cohort_auc} and \code{max_cohort_brier} reduce to the
-overall AUC and Brier score, and the other three are 0:\tabular{lll}{
+single cohort \code{stratified_auc}, \code{min_cohort_auc} and \code{max_cohort_brier}
+reduce to the overall AUC and Brier score, and the other three are 0:\tabular{lll}{
    Name \tab Meaning \tab Direction \cr
+   \code{stratified_auc} \tab Probability that a case scores higher than a control of the same cohort: the per-cohort AUCs averaged with weights proportional to the number of case-control pairs \tab maximize \cr
    \code{min_cohort_auc} \tab AUC in the cohort where it is lowest \tab maximize \cr
    \code{cohort_auc_gap} \tab Highest minus lowest per-cohort AUC \tab minimize \cr
    \code{cohort_auc_var} \tab Variance of the per-cohort AUCs \tab minimize \cr

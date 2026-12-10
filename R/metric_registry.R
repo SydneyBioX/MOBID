@@ -69,6 +69,10 @@ NULL
   "Cohort AUC Gap"
 )
 .register_default_metric(
+  "stratified_auc", metric_stratified_auc, "maximize",
+  "Cohort-Stratified AUC"
+)
+.register_default_metric(
   "cohort_auc_var", metric_cohort_auc_var, "minimize",
   "Cohort AUC Variance"
 )
@@ -197,13 +201,14 @@ register_metric <- function(name, fun,
 #' | `npv` | Negative predictive value | maximize |
 #' | `f1` | Harmonic mean of precision and sensitivity | maximize |
 #'
-#' Metrics that compare cohorts. They use the cohort labels that
+#' Metrics that use the cohorts. They use the cohort labels that
 #' [optimize_panel()] supplies when the input is a list of cohorts. With a
-#' single cohort `min_cohort_auc` and `max_cohort_brier` reduce to the
-#' overall AUC and Brier score, and the other three are 0:
+#' single cohort `stratified_auc`, `min_cohort_auc` and `max_cohort_brier`
+#' reduce to the overall AUC and Brier score, and the other three are 0:
 #'
 #' | Name | Meaning | Direction |
 #' |------|---------|-----------|
+#' | `stratified_auc` | Probability that a case scores higher than a control of the same cohort: the per-cohort AUCs averaged with weights proportional to the number of case-control pairs | maximize |
 #' | `min_cohort_auc` | AUC in the cohort where it is lowest | maximize |
 #' | `cohort_auc_gap` | Highest minus lowest per-cohort AUC | minimize |
 #' | `cohort_auc_var` | Variance of the per-cohort AUCs | minimize |

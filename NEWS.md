@@ -21,6 +21,16 @@ distributed from GitHub, and several of the changes below alter results.
   `"within_cohort_val"`, `"within_cohort_rotating"`, `"loco"`) and the
   `train_ratio` / `val_ratio` partition, which replace
   `optimize_panel_transferable()`.
+* `feature_pool` in `optimize_panel()` may be a function of
+  `(x_list, y_list)` that returns the pool, for example a call to one of
+  the `select_*_features()` functions. It is run after the samples have
+  been partitioned, on the training and validation samples only, so the
+  held-out share stays independent of feature selection and
+  `calibrate_panel()` keeps its false-positive guarantee.
+* New objective `stratified_auc`: the probability that a case scores higher
+  than a control of the same cohort. With a cohort intercept in the model,
+  the pooled `auc` is raised by differences in case fraction between
+  cohorts even when no feature carries signal; `stratified_auc` is not.
 * `select_ruleout_features()` ranks features by the specificity each reaches
   at a required sensitivity, combined across cohorts.
 * `select_nonredundant_features()` ranks features by relevance with a

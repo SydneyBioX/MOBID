@@ -125,6 +125,54 @@ metric_min_cohort_auc <- .make_cohort_aware_metric(
   metric_name = "AUC"
 )
 
+#' Cohort-Stratified AUC
+#'
+#' The probability that a randomly chosen case receives a higher score than a
+#' randomly chosen control from the same cohort: the within-cohort AUCs,
+#' averaged with weights proportional to each cohort's number of case-control
+#' pairs. Unlike the pooled AUC it gives no credit for separating cohorts
+#' that differ in their fraction of cases, which a model with a cohort
+#' intercept does without using any feature.
+#'
+#' @inheritParams metric_min_cohort_auc
+#' @return Pair-weighted mean of the per-cohort AUCs; the ordinary AUC when
+#'   `cohort` is `NULL`; `NA` when no cohort contains both classes.
+#' @noRd
+metric_stratified_auc <- function(truth, scores = NULL, selected = NULL,
+                                  positive = "Yes", cohort = NULL, ...) {
+  truth <- ensure_binary_response(truth)
+  if (is.null(scores)) {
+    stop("`scores` must be supplied to compute AUC.", call. = FALSE)
+  }
+  if (is.null(cohort)) {
+    return(metric_auc(truth, scores, selected, positive = positive))
+  }
+
+  cohort <- factor(cohort)
+  if (length(cohort) != length(truth)) {
+    stop("Length of `cohort` must match `truth`.", call. = FALSE)
+  }
+
+  is_positive <- truth == positive
+  weighted_sum <- 0
+  total_pairs <- 0
+  for (level in levels(cohort)) {
+    idx <- !is.na(cohort) & cohort == level
+    # A cohort with a single class has no case-control pair to compare.
+    n_pairs <- as.numeric(sum(is_positive[idx])) * sum(!is_positive[idx])
+    if (n_pairs == 0) next
+    cohort_auc <- metric_auc(
+      factor(truth[idx], levels = levels(truth)), scores[idx],
+      positive = positive
+    )
+    weighted_sum <- weighted_sum + n_pairs * cohort_auc
+    total_pairs <- total_pairs + n_pairs
+  }
+
+  if (total_pairs == 0) return(NA_real_)
+  weighted_sum / total_pairs
+}
+
 #' Cohort AUC Range
 #'
 #' Difference between maximum and minimum per-cohort AUC values. Smaller
