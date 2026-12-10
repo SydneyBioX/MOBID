@@ -168,7 +168,7 @@ NULL
       evaluated <- safe_evaluate(selection = selection)
       if (!isTRUE(evaluated$feasible) ||
           !all(is.finite(evaluated$metrics))) {
-        return(rep(.FITNESS_PENALTY, n_objectives))
+        return(.infeasible_value(n_objectives))
       }
       .convert_metrics_to_objectives(evaluated$metrics, objective_directions,
                                      penalty = .FITNESS_PENALTY)

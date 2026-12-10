@@ -273,6 +273,13 @@ test_that("a result without an archive gives an empty data frame", {
     OptimizationResult(archive = data.frame(evaluation = 1L)),
     "`archive` lacks the column"
   )
+  # Every column the accessors rely on is asked for
+  partial <- data.frame(evaluation = 1L, n_features = 1L, solution_id = 1L)
+  partial$base_features <- I(list("a"))
+  expect_error(OptimizationResult(archive = partial),
+               "`archive` lacks the column(s) feasible", fixed = TRUE)
+  partial$feasible <- TRUE
+  expect_s4_class(OptimizationResult(archive = partial), "OptimizationResult")
   # `within` names the column it cannot do without, should an archive have
   # been edited by hand
   edited <- empty
@@ -434,6 +441,15 @@ test_that("a search needs at least two objectives", {
   )
   expect_error(
     budget_search(sim, objectives = c("auc", "num_features")),
+    "must be a list of objective descriptors"
+  )
+  # A list of metric names is not a list of descriptors either
+  expect_error(
+    budget_search(sim, objectives = list("auc", "num_features")),
+    "must be a list of objective descriptors"
+  )
+  expect_error(
+    budget_search(sim, objectives = list(auc = "auc", size = "num_features")),
     "must be a list of objective descriptors"
   )
 })

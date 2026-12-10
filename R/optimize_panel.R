@@ -141,8 +141,8 @@
 #'   `popSize = 504`, `maxiter = 700` (more than 250 features); with the
 #'   default regularised cross-validated fitness each candidate costs on the
 #'   order of 0.1 s, so the larger defaults run for hours. Start with a small
-#'   budget, or cap the run with `max_evaluations`. `parallel` is not
-#'   accepted: panels are scored and cached in the calling process.
+#'   budget, or cap the run with `max_evaluations`. `parallel = TRUE` is
+#'   not supported: panels are scored and cached in the calling process.
 #' @param assay For `SummarizedExperiment` inputs, assay name or index to use.
 #' @param seed `NULL` (default) or a single integer. With `NULL` the data
 #'   split, the resampling folds and the search draw from the current random
@@ -323,7 +323,12 @@ optimize_panel <- function(x, y,
   n_val_splits <- opts$n_val_splits
   heldout_ratio <- opts$heldout_ratio
   max_evaluations <- .validate_max_evaluations(max_evaluations)
-  if (!is.list(objectives)) {
+  is_descriptor <- function(entry) {
+    is.list(entry) && is.function(entry$fun) &&
+      is.character(entry$direction) && length(entry$direction) == 1L
+  }
+  if (!is.list(objectives) || is.data.frame(objectives) ||
+      !all(vapply(objectives, is_descriptor, logical(1)))) {
     stop(
       "`objectives` must be a list of objective descriptors, as returned by ",
       "define_objectives().",

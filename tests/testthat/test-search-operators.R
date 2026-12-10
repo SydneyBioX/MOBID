@@ -271,6 +271,9 @@ test_that("a search cannot be sent to worker processes", {
                                                    parallel = FALSE))
   expect_s4_class(sequential, "OptimizationResult")
   expect_null(control_parameters(sequential)$nsga2$parallel)
+  # No control list at all means the defaults
+  expect_identical(.validate_nsga_control(NULL, "NSGA-II"), list())
+  expect_identical(.validate_nsga_control(list(), "NSGA-III"), list())
 })
 
 test_that("the feature pool is checked before the search starts", {

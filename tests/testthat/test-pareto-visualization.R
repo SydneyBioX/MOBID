@@ -237,8 +237,12 @@ test_that("plot_pareto_front plots the objectives of the search by default", {
   expect_identical(axis(twin, "x"), "auc")
   expect_identical(axis(twin, "y"), "obj_min_cohort_auc")
   expect_equal(twin$data$auc, twin$data$obj_auc)
-  sized <- plot_pareto_front(opt, sim$x_list[2:3], sim$y_list[2:3],
-                             y_metric = "n_features", verbose = FALSE)
+  # Panel size is the first objective here, and it is already on the y axis
+  sized <- plot_pareto_front(
+    opt, sim$x_list[2:3], sim$y_list[2:3],
+    objectives = define_objectives(c("num_features", "auc")),
+    y_metric = "n_features", verbose = FALSE
+  )
   expect_identical(axis(sized, "x"), "obj_auc")
   expect_equal(sized$data$n_features, sized$data$obj_num_features)
   # One objective re-scored: the other axis is the panel size, not the AUC

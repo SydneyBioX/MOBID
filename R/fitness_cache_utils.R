@@ -35,7 +35,8 @@ NULL
   cache$fits <- 0L
   cache$fit_seconds <- 0
   # Every distinct panel that was fitted, in the order the search first asked
-  # for it: its base features and the objective vector handed to the engine.
+  # for it: its base features, the objective vector handed to the engine and
+  # whether the panel was feasible.
   cache$log <- list()
   # Evaluation budget: once `fits` reaches it, panels that have not been
   # scored are refused (see .evaluate_fitness_population()).
@@ -49,17 +50,27 @@ NULL
   !is.null(cache) && cache$fits >= cache$budget
 }
 
+# What an infeasible candidate hands to the engine: the penalty on every
+# objective. The mark lets the log record that the candidate was infeasible
+# without inferring it from the numbers, which a metric could also return.
+.infeasible_value <- function(n_objectives) {
+  structure(rep(.FITNESS_PENALTY, n_objectives), infeasible = TRUE)
+}
+
 # Score one candidate that was not in the cache, recording the cost.
 .score_uncached <- function(cache, key, selection, evaluate_selection) {
   started <- proc.time()[["elapsed"]]
   value <- evaluate_selection(selection)
+  feasible <- !isTRUE(attr(value, "infeasible"))
+  value <- as.numeric(value)
   if (!is.null(cache)) {
     cache$fits <- cache$fits + 1L
     cache$fit_seconds <- cache$fit_seconds +
       (proc.time()[["elapsed"]] - started)
     cache$log[[cache$fits]] <- list(
       base_features = selection$base_features,
-      value = value
+      value = value,
+      feasible = feasible
     )
   }
   .cache_set(cache, key, value)

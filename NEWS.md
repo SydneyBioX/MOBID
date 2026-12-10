@@ -165,7 +165,7 @@ distributed from GitHub, and several of the changes below alter results.
   process, which is where the front, the archive of scored panels and
   `max_evaluations` are kept, so a population scored in worker processes
   would leave nothing to build the front from. `optimize_panel()` now
-  stops with an error when it is set.
+  stops with an error when it is switched on.
 
 ## Bug fixes
 

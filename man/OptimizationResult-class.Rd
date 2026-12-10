@@ -94,8 +94,9 @@ diagnostics.
 
 The feature pool has no missing values, a non-empty front has unique
 \code{solution_id} values and a \code{features} column, a non-empty archive has
-\code{base_features} and \code{n_features} columns, and the stored training matrix
-and response describe the same number of samples.
+\code{evaluation}, \code{base_features}, \code{n_features}, \code{feasible} and \code{solution_id}
+columns, and the stored training matrix and response describe the same
+number of samples.
 }
 
 \examples{

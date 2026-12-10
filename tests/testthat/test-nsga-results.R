@@ -8,10 +8,12 @@ setClass("FakeEngineState", representation(iter = "numeric", fitness = "matrix",
 # One entry of the fitness cache's log: the panel and its objectives in the
 # minimisation form handed to the engine.
 scored <- function(features, auc) {
-  list(base_features = features, value = c(-auc, length(features)))
+  list(base_features = features, value = c(-auc, length(features)),
+       feasible = TRUE)
 }
 infeasible <- function(features) {
-  list(base_features = features, value = rep(.FITNESS_PENALTY, 2))
+  list(base_features = features, value = rep(.FITNESS_PENALTY, 2),
+       feasible = FALSE)
 }
 fake_objectives <- list(auc = list(), num_features = list())
 fake_directions <- c(auc = "maximize", num_features = "minimize")
@@ -116,31 +118,55 @@ test_that("a search without a feasible panel has no front", {
 })
 
 test_that("a large value of a custom objective is a score, not a penalty", {
-  # Only a candidate that carries the penalty on every objective is
-  # infeasible. A cost of 1.2 million is what the metric returned.
+  # The log says which candidates were infeasible; it is not read off the
+  # values. A cost of 1.2 million is what the metric returned, and so is a
+  # panel that scores exactly the engine's penalty on every objective.
   cost_objectives <- list(auc = list(), cost = list())
   cost_directions <- c(auc = "maximize", cost = "minimize")
+  entry <- function(features, value, feasible = TRUE) {
+    list(base_features = features, value = value, feasible = feasible)
+  }
   log <- list(
-    list(base_features = c("A", "B"), value = c(-0.90, 1.2e6)),
-    list(base_features = "A", value = c(-0.70, .FITNESS_PENALTY)),
-    list(base_features = c("A", "C"), value = c(-0.60, 2e6)),  # dominated
-    list(base_features = "B", value = rep(.FITNESS_PENALTY, 2))
+    entry(c("A", "B"), c(-0.90, 1.2e6)),
+    entry("A", c(-0.70, .FITNESS_PENALTY)),
+    entry(c("A", "C"), c(-0.60, 2e6)),  # dominated
+    entry("B", rep(.FITNESS_PENALTY, 2), feasible = FALSE),
+    entry(c("B", "C"), rep(.FITNESS_PENALTY, 2))
   )
   archive <- .build_archive_df(log, cost_objectives, cost_directions)
-  expect_identical(archive$feasible, c(TRUE, TRUE, TRUE, FALSE))
-  expect_equal(archive$cost, c(1.2e6, 1e6, 2e6, NA))
-  expect_equal(archive$auc, c(0.90, 0.70, 0.60, NA))
-  expect_identical(archive$solution_id, c(2L, 1L, NA, NA))
+  expect_identical(archive$feasible, c(TRUE, TRUE, TRUE, FALSE, TRUE))
+  expect_equal(archive$cost, c(1.2e6, 1e6, 2e6, NA, 1e6))
+  expect_equal(archive$auc, c(0.90, 0.70, 0.60, NA, -1e6))
+  expect_identical(archive$solution_id, c(2L, 1L, NA, NA, NA))
 
   # A reward below minus one million, on a metric that is maximised
   reward_directions <- c(auc = "maximize", cost = "maximize")
   log <- list(
-    list(base_features = "A", value = c(-0.80, 3e6)),
-    list(base_features = "B", value = rep(.FITNESS_PENALTY, 2))
+    entry("A", c(-0.80, 3e6)),
+    entry("B", rep(.FITNESS_PENALTY, 2), feasible = FALSE)
   )
   archive <- .build_archive_df(log, cost_objectives, reward_directions)
   expect_identical(archive$feasible, c(TRUE, FALSE))
   expect_equal(archive$cost, c(-3e6, NA))
+})
+
+test_that("the fitness cache logs whether a candidate was feasible", {
+  cache <- .new_fitness_cache()
+  selection <- function(features) list(base_features = features)
+  usable <- .score_uncached(cache, "a", selection("A"),
+                            function(selection) c(-0.8, 1))
+  unusable <- .score_uncached(cache, "b", selection("B"),
+                              function(selection) .infeasible_value(2))
+  # A metric that happens to return the penalty is still a score
+  collision <- .score_uncached(cache, "c", selection("C"),
+                               function(selection) rep(.FITNESS_PENALTY, 2))
+  expect_identical(vapply(cache$log, `[[`, logical(1), "feasible"),
+                   c(TRUE, FALSE, TRUE))
+  # The engine receives plain numbers
+  expect_identical(unusable, rep(.FITNESS_PENALTY, 2))
+  expect_null(attributes(unusable))
+  expect_identical(collision, unusable)
+  expect_identical(.cache_get(cache, "b"), rep(.FITNESS_PENALTY, 2))
 })
 
 test_that("the history keeps a large objective value and drops the penalty", {
@@ -191,8 +217,8 @@ test_that("an empty front says what went wrong", {
   # scored again: the objective does not return the same value twice
   unstable <- list(candidate(c(auc = 0.8, my_metric = 1)))
   msg <- .explain_empty_front(unstable, objectives)
-  expect_match(msg, "same value each time")
-  expect_no_match(msg, "constraints")
+  expect_match(msg, "An objective or a constraint gave a different result")
+  expect_no_match(msg, "relaxing")
 })
 
 test_that("a custom objective that returns NaN is named in the error", {

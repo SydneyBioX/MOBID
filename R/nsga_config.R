@@ -244,7 +244,7 @@ NULL
 #' @noRd
 .validate_nsga_control <- function(nsga_control, algorithm) {
   if (!length(nsga_control)) {
-    return(nsga_control)
+    return(list())
   }
   if (!is.list(nsga_control) || is.null(names(nsga_control)) ||
       any(!nzchar(names(nsga_control)))) {

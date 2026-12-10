@@ -45,8 +45,9 @@ NULL
   if (any(rescored_feasible)) {
     return(paste(
       "The search recorded no feasible panel, yet a candidate of the final",
-      "population is feasible when it is scored again. An objective must",
-      "return the same value each time it scores the same panel."
+      "population is feasible when it is scored again. An objective or a",
+      "constraint gave a different result the second time; both must give",
+      "the same result each time they score the same panel."
     ))
   }
   violated <- unique(unlist(lapply(solutions[scored], function(sol) {
@@ -117,18 +118,16 @@ NULL
 #' panel dominates. The archive forgets nothing, so its non-dominated rows
 #' are the Pareto front of everything that was scored.
 #'
-#' @param log List of `list(base_features, value)` entries from the cache.
+#' @param log List of `list(base_features, value, feasible)` entries from
+#'   the cache.
 #' @param objectives Named list of objective specs.
 #' @param objective_directions Named character vector of directions.
-#' @param penalty Value that an infeasible candidate carries on every
-#'   objective.
 #' @return A data frame with columns `evaluation`, `base_features` (list),
 #'   `n_features`, one column per objective, `feasible` and `solution_id`.
 #'   The feasible panels that no other evaluated panel dominates are numbered
 #'   by panel size and then by order of evaluation; the others have `NA`.
 #' @noRd
-.build_archive_df <- function(log, objectives, objective_directions,
-                              penalty = .FITNESS_PENALTY) {
+.build_archive_df <- function(log, objectives, objective_directions) {
   objective_names <- names(objectives)
   n <- length(log)
   archive <- data.frame(evaluation = seq_len(n), stringsAsFactors = FALSE)
@@ -140,9 +139,9 @@ NULL
   } else {
     matrix(numeric(), nrow = 0L, ncol = length(objective_names))
   }
-  # An infeasible candidate carries the penalty on every objective, and
-  # nothing else does: a large value of one custom metric is a score.
-  feasible <- rowSums(values == penalty) < ncol(values)
+  # The log says which candidates were infeasible. Their values are the
+  # engine's penalty and are not read: a metric may return a number as large.
+  feasible <- vapply(log, function(entry) isTRUE(entry$feasible), logical(1))
   for (j in seq_along(objective_names)) {
     column <- values[, j]
     if (objective_directions[[j]] == "maximize") {

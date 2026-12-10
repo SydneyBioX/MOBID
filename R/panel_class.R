@@ -43,8 +43,9 @@
 #' @section Validity:
 #' The feature pool has no missing values, a non-empty front has unique
 #' `solution_id` values and a `features` column, a non-empty archive has
-#' `base_features` and `n_features` columns, and the stored training matrix
-#' and response describe the same number of samples.
+#' `evaluation`, `base_features`, `n_features`, `feasible` and `solution_id`
+#' columns, and the stored training matrix and response describe the same
+#' number of samples.
 #' @seealso [fit_panel()] to fit one of the solutions.
 #' @export
 #' @examples

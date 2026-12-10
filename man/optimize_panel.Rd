@@ -119,8 +119,8 @@ names are an error. The defaults grow with the feature pool, from
 \code{popSize = 504}, \code{maxiter = 700} (more than 250 features); with the
 default regularised cross-validated fitness each candidate costs on the
 order of 0.1 s, so the larger defaults run for hours. Start with a small
-budget, or cap the run with \code{max_evaluations}. \code{parallel} is not
-accepted: panels are scored and cached in the calling process.}
+budget, or cap the run with \code{max_evaluations}. \code{parallel = TRUE} is
+not supported: panels are scored and cached in the calling process.}
 
 \item{assay}{For \code{SummarizedExperiment} inputs, assay name or index to use.}
 
