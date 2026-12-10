@@ -28,7 +28,6 @@ Imports:
     SummarizedExperiment,
     rlang,
     rmoo (>= 0.3.2),
-    ecr,
     limma,
     glmnet,
     MASS,

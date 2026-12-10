@@ -93,13 +93,25 @@ test_that("the archive marks the panels no other panel dominates", {
   expect_true(all(archive$nondominated[!is.na(archive$solution_id)]))
 })
 
-test_that(".nondominated_rows() agrees with ecr on ties and duplicates", {
+test_that(".nondominated_rows() agrees with the definition on ties and duplicates", {
   withr::local_seed(1)
+  # Values rounded to one decimal, so that ties and duplicate rows are common
   values <- matrix(round(stats::runif(900), 1), ncol = 3)
+  by_definition <- vapply(seq_len(nrow(values)), function(i) {
+    no_worse <- rowSums(values <= rep(values[i, ], each = nrow(values))) == 3L
+    better <- rowSums(values < rep(values[i, ], each = nrow(values))) > 0L
+    !any(no_worse & better)
+  }, logical(1))
+  expect_true(any(duplicated(values)))
+  expect_identical(.nondominated_rows(values), by_definition)
+  # .filter_dominated() is the same rule with the directions applied
+  directions <- c(a = "maximize", b = "minimize", c = "maximize")
+  flipped <- values * rep(c(-1, 1, -1), each = nrow(values))
   expect_identical(
-    .nondominated_rows(values),
-    as.logical(ecr::nondominated(t(values)))
+    .filter_dominated(values, directions),
+    which(.nondominated_rows(flipped))
   )
+  expect_identical(.filter_dominated(values[1, , drop = FALSE], directions), 1L)
   expect_identical(.nondominated_rows(matrix(numeric(), 0, 2)), logical(0))
   expect_identical(
     .nondominated_rows(rbind(c(1, 1), c(1, 1), c(2, 2), c(0, 3))),

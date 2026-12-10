@@ -247,8 +247,8 @@ NULL
   n <- nrow(metric_matrix)
   if (n <= 1L) return(seq_len(n))
 
-  # ecr::nondominated() expects a minimisation problem with one point per
-  # column, so flip the sign of the objectives that are maximised.
+  # .nondominated_rows() expects a minimisation problem, so flip the sign of
+  # the objectives that are maximised.
   flip <- ifelse(directions == "maximize", -1, 1)
-  which(ecr::nondominated(t(metric_matrix) * flip))
+  which(.nondominated_rows(metric_matrix * rep(flip, each = n)))
 }
