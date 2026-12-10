@@ -13,8 +13,9 @@
 #' generations; features not present in a given generation drop to zero.
 #'
 #' @param optimization_result An `OptimizationResult` from [optimize_panel()].
-#' @param x_metric,y_metric Objective names for the Pareto panel axes.
-#'   Defaults `"sensitivity"` / `"specificity"`.
+#' @param x_metric,y_metric Objective names for the Pareto panel axes. By
+#'   default the first two objectives of the search; with a single objective
+#'   the second axis is the number of features.
 #' @param top_n_features Integer; number of features to display on the
 #'   right panel. Default `15`.
 #' @param generations One of: `NULL` (all recorded generations, default), a
@@ -46,8 +47,8 @@
 #'     length(animation)
 #' }
 plot_pareto_evolution <- function(optimization_result,
-                                  x_metric = "sensitivity",
-                                  y_metric = "specificity",
+                                  x_metric = NULL,
+                                  y_metric = NULL,
                                   top_n_features = 15L,
                                   generations = NULL,
                                   fps = 4,
@@ -70,6 +71,18 @@ plot_pareto_evolution <- function(optimization_result,
   if (!is.data.frame(hist) || !nrow(hist)) {
     stop("No NSGA history recorded. Re-run optimize_panel() with ",
          "record_history = TRUE.", call. = FALSE)
+  }
+  searched <- names(optimization_result@control$objective_directions)
+  if (is.null(x_metric)) {
+    x_metric <- searched[1L]
+  }
+  if (is.null(y_metric)) {
+    y_metric <- if (length(searched) > 1L) searched[2L] else "n_features"
+  }
+  if (!is.character(x_metric) || length(x_metric) != 1L ||
+      !is.character(y_metric) || length(y_metric) != 1L) {
+    stop("`x_metric` and `y_metric` must each name one objective of the ",
+         "search.", call. = FALSE)
   }
   for (col in c(x_metric, y_metric, "is_pareto", "generation",
                 "base_features", "n_features")) {

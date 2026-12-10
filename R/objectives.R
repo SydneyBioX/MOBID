@@ -4,8 +4,9 @@
 #' optimization engine. Built-in metrics are pulled from the registry created in
 #' [`build_objectives()`]; custom entries may be appended for experimental goals.
 #'
-#' @param metrics Character vector of registered metric names (default:
-#'   `c("sensitivity", "specificity")`).
+#' @param metrics Character vector of registered metric names. The default,
+#'   `c("auc", "num_features")`, trades discrimination against the number of
+#'   features to measure and is the default of [optimize_panel()].
 #' @param custom Optional named list of objective descriptors with elements
 #'   `label`, `direction`, and `fun`.
 #' @param params Named list of additional argument lists for specific metrics
@@ -22,12 +23,13 @@
 #' @return Named list of objective descriptors.
 #' @export
 #' @examples
-#' # Default: sensitivity and specificity at a probability cutoff of 0.5
-#' names(define_objectives())
-#'
-#' # Threshold-free discrimination against panel size
-#' objectives <- define_objectives(c("auc", "num_features"))
+#' # Default: discrimination, which needs no cutoff, against panel size
+#' objectives <- define_objectives()
 #' vapply(objectives, function(objective) objective$direction, character(1))
+#'
+#' # Sensitivity and specificity at the cutoff that maximises Youden's J
+#' names(define_objectives(c("sensitivity", "specificity", "num_features"),
+#'                         cutoff_strategy = "youden"))
 #'
 #' # A rule-out test: specificity at 95% sensitivity, worst cohort AUC and size
 #' rule_out <- define_objectives(
@@ -35,7 +37,7 @@
 #'     params = list(specificity_at_sensitivity = list(target_sensitivity = 0.95))
 #' )
 #' names(rule_out)
-define_objectives <- function(metrics = c("sensitivity", "specificity"),
+define_objectives <- function(metrics = c("auc", "num_features"),
                               custom = NULL,
                               params = list(),
                               directions = NULL,

@@ -6,8 +6,8 @@
 \usage{
 plot_pareto_evolution(
   optimization_result,
-  x_metric = "sensitivity",
-  y_metric = "specificity",
+  x_metric = NULL,
+  y_metric = NULL,
   top_n_features = 15L,
   generations = NULL,
   fps = 4,
@@ -21,8 +21,9 @@ plot_pareto_evolution(
 \arguments{
 \item{optimization_result}{An \code{OptimizationResult} from \code{\link[=optimize_panel]{optimize_panel()}}.}
 
-\item{x_metric, y_metric}{Objective names for the Pareto panel axes.
-Defaults \code{"sensitivity"} / \code{"specificity"}.}
+\item{x_metric, y_metric}{Objective names for the Pareto panel axes. By
+default the first two objectives of the search; with a single objective
+the second axis is the number of features.}
 
 \item{top_n_features}{Integer; number of features to display on the
 right panel. Default \code{15}.}

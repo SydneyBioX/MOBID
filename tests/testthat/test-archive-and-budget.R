@@ -21,6 +21,7 @@ budget_search <- function(sim, ..., popSize = 12, maxiter = 4,
 test_that("the default objectives are discrimination and panel size", {
   defaults <- eval(formals(optimize_panel)$objectives)
   expect_named(defaults, c("auc", "num_features"))
+  expect_named(define_objectives(), c("auc", "num_features"))
   expect_identical(
     vapply(defaults, `[[`, character(1), "direction"),
     c(auc = "maximize", num_features = "minimize")

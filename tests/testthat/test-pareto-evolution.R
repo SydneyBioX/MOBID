@@ -92,3 +92,28 @@ test_that("plot_pareto_evolution writes a GIF to disk when path is supplied", {
   plot_pareto_evolution(res, width = 320, height = 200, fps = 2, path = out)
   expect_true(file.exists(out))
 })
+
+test_that("plot_pareto_evolution plots the objectives of the search by default", {
+  skip_if_not_installed("ggplot2")
+  skip_if_not_installed("patchwork")
+  skip_if_not_installed("magick")
+  sim <- simulate_expression_data(p = 20, n = 40, k = 2, seed = 1)
+  res <- optimize_panel(
+    sim$x_list, sim$y_list,
+    max_features = 4, feature_transform = "none", regularized = FALSE,
+    algorithm = "NSGA-II", nsga_control = list(popSize = 12, maxiter = 2),
+    record_history = TRUE, seed = 1
+  )
+  expect_named(control_parameters(res)$objective_directions,
+               c("auc", "num_features"))
+  anim <- plot_pareto_evolution(res, width = 320, height = 200, fps = 2)
+  expect_s3_class(anim, "magick-image")
+  expect_error(
+    plot_pareto_evolution(res, x_metric = "sensitivity"),
+    "Column 'sensitivity' missing", fixed = TRUE
+  )
+  expect_error(
+    plot_pareto_evolution(res, x_metric = c("auc", "num_features")),
+    "must each name one objective", fixed = TRUE
+  )
+})
