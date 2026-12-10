@@ -45,7 +45,15 @@ For \code{SummarizedExperiment} inputs \code{y} may instead be the name of a
 column of \code{colData(x)}, which is then looked up in every cohort.}
 
 \item{objectives}{Named list of objective descriptors as returned by
-\code{\link[=define_objectives]{define_objectives()}}.}
+\code{\link[=define_objectives]{define_objectives()}}. The default trades sensitivity against
+specificity, both taken at a predicted probability of 0.5, and against
+panel size. That cut-off suits classes of similar size. When one class
+is much rarer than the other, most candidates assign nearly every sample
+to the larger class at 0.5 and the front fills with panels of high
+specificity and almost no sensitivity; use cut-off-free objectives such
+as \code{define_objectives(c("auc", "num_features"))} and set the operating
+point afterwards with \code{\link[=calibrate_panel]{calibrate_panel()}}, or pass
+\code{cutoff_strategy = "prevalence"} to \code{\link[=define_objectives]{define_objectives()}}.}
 
 \item{max_features}{Maximum number of biomarkers permitted in a panel. The
 smallest panel has 3 features when \code{regularized = TRUE} is combined with a
@@ -185,7 +193,13 @@ evolves over \code{maxiter}.}
 \value{
 An \code{OptimizationResult} containing the Pareto-optimal solutions.
 Use \code{\link[=summarize_solutions]{summarize_solutions()}} to inspect solutions and \code{\link[=fit_panel]{fit_panel()}} to
-fit a model on a selected solution.
+fit a model on a selected solution. \code{control_parameters(result)$search_stats}
+records what the search cost: \code{fitness_calls} (how often the engine asked
+for a candidate's objectives), \code{distinct_panels} (how many of those
+requests needed a panel to be fitted and scored; the others repeated a
+panel already seen), \code{seconds_scoring} and \code{seconds_total}. Time is
+driven by \code{distinct_panels}, so \code{seconds_scoring / distinct_panels} from
+a short run tells you what a larger \code{nsga_control} budget will cost.
 }
 \description{
 Wrapper around \code{\link[rmoo:nsga3]{rmoo::nsga3()}} (or \code{\link[rmoo:nsga2]{rmoo::nsga2()}}) that composes registered

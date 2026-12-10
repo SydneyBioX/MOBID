@@ -127,3 +127,20 @@ test_that("a pool selector must return usable feature names", {
                "not found in `x`: nope")
   expect_error(small_search(x, y, list("a")), "`feature_pool` must be")
 })
+
+test_that("the result records what the search cost", {
+  sim <- simulate_expression_data(p = 20, n = 30, k = 1, seed = 26)
+  x <- sim$x_list[[1]]
+  result <- small_search(x, sim$y_list[[1]], colnames(x)[1:8])
+  stats <- control_parameters(result)$search_stats
+
+  expect_named(stats, c("fitness_calls", "distinct_panels",
+                        "seconds_scoring", "seconds_total"))
+  expect_gte(stats$fitness_calls, 12L)
+  expect_gte(stats$distinct_panels, 1L)
+  expect_lte(stats$distinct_panels, stats$fitness_calls)
+  # 8 features in panels of 1 to 3: at most 8 + 28 + 56 distinct panels
+  expect_lte(stats$distinct_panels, 92L)
+  expect_gte(stats$seconds_total, stats$seconds_scoring)
+  expect_output(show(result), "distinct panels scored")
+})

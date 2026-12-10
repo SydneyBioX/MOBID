@@ -186,7 +186,8 @@ NULL
       )
     }
 
-    list(wrapper = wrapper, evaluate = safe_evaluate, failures = failures)
+    list(wrapper = wrapper, evaluate = safe_evaluate, failures = failures,
+         stats = objective_cache)
   }
 
   list(

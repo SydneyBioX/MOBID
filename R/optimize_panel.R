@@ -74,7 +74,15 @@
 #'   For `SummarizedExperiment` inputs `y` may instead be the name of a
 #'   column of `colData(x)`, which is then looked up in every cohort.
 #' @param objectives Named list of objective descriptors as returned by
-#'   [define_objectives()].
+#'   [define_objectives()]. The default trades sensitivity against
+#'   specificity, both taken at a predicted probability of 0.5, and against
+#'   panel size. That cut-off suits classes of similar size. When one class
+#'   is much rarer than the other, most candidates assign nearly every sample
+#'   to the larger class at 0.5 and the front fills with panels of high
+#'   specificity and almost no sensitivity; use cut-off-free objectives such
+#'   as `define_objectives(c("auc", "num_features"))` and set the operating
+#'   point afterwards with [calibrate_panel()], or pass
+#'   `cutoff_strategy = "prevalence"` to [define_objectives()].
 #' @param max_features Maximum number of biomarkers permitted in a panel. The
 #'   smallest panel has 3 features when `regularized = TRUE` is combined with a
 #'   pairwise transform (fewer features give fewer than two model columns), 2
@@ -206,7 +214,13 @@
 #' retrieve it with [heldout_data()].
 #' @return An `OptimizationResult` containing the Pareto-optimal solutions.
 #'   Use [summarize_solutions()] to inspect solutions and [fit_panel()] to
-#'   fit a model on a selected solution.
+#'   fit a model on a selected solution. `control_parameters(result)$search_stats`
+#'   records what the search cost: `fitness_calls` (how often the engine asked
+#'   for a candidate's objectives), `distinct_panels` (how many of those
+#'   requests needed a panel to be fitted and scored; the others repeated a
+#'   panel already seen), `seconds_scoring` and `seconds_total`. Time is
+#'   driven by `distinct_panels`, so `seconds_scoring / distinct_panels` from
+#'   a short run tells you what a larger `nsga_control` budget will cost.
 #' @export
 #' @seealso [fit_panel()], [summarize_solutions()], [evaluate_panel()],
 #'   [select_de_features()] and the other `select_*_features()` functions for
@@ -483,11 +497,15 @@ optimize_panel <- function(x, y,
 
   .validate_nsga_control(nsga_control, algorithm)
   if (decision_dim > 250L && is.null(nsga_control$maxiter)) {
+    default_budget <- .get_adaptive_nsga_defaults(decision_dim, algorithm)
     warning(
       "The feature pool has ", decision_dim, " features. The default search ",
-      "budget for pools this large can run for hours; consider a smaller ",
-      "`feature_pool` or set `nsga_control$popSize` and ",
-      "`nsga_control$maxiter` explicitly.",
+      "budget for pools this large (popSize ", default_budget$popSize,
+      ", maxiter ", default_budget$maxiter, ", that is up to ",
+      format(default_budget$popSize * default_budget$maxiter,
+             big.mark = ",", scientific = FALSE),
+      " fitness calls) can run for hours; consider a smaller `feature_pool` ",
+      "or set `nsga_control$popSize` and `nsga_control$maxiter` explicitly.",
       call. = FALSE
     )
   }
@@ -546,6 +564,7 @@ optimize_panel <- function(x, y,
 
   monitor_arg <- if (isTRUE(record_history)) history_monitor else FALSE
 
+  search_started <- proc.time()[["elapsed"]]
   nsga_result <- .run_nsga(
     algorithm = algorithm,
     fitness = objective_wrapper,
@@ -558,6 +577,16 @@ optimize_panel <- function(x, y,
     mutation = .make_panel_mutation(function(weights) {
       panel_selector(weights)$indices
     })
+  )
+
+  # What the search cost, in the unit that takes the time: a distinct panel
+  # is one that had to be fitted and scored; repeated requests for a panel
+  # are served from the cache.
+  search_stats <- list(
+    fitness_calls = fitness_fn$stats$calls %||% NA_integer_,
+    distinct_panels = fitness_fn$stats$fits %||% NA_integer_,
+    seconds_scoring = fitness_fn$stats$fit_seconds %||% NA_real_,
+    seconds_total = proc.time()[["elapsed"]] - search_started
   )
 
   n_failed <- fitness_fn$failures$n
@@ -607,6 +636,7 @@ optimize_panel <- function(x, y,
     regularized = regularized,
     regularized_alpha = if (regularized) regularized_alpha else NULL,
     fitness_mode = fitness_mode,
+    search_stats = search_stats,
     objective_directions = objective_directions,
     # Full objective descriptors (label/direction/fun, including any metric
     # params such as target specificity) so downstream evaluation can re-score

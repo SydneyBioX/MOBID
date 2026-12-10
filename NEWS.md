@@ -27,6 +27,10 @@ distributed from GitHub, and several of the changes below alter results.
   been partitioned, on the training and validation samples only, so the
   held-out share stays independent of feature selection and
   `calibrate_panel()` keeps its false-positive guarantee.
+* `control_parameters(result)$search_stats` records the fitness calls, the
+  distinct panels scored and the time a search took, and `show()` reports
+  the first two. The warning for pools of more than 250 features states the
+  default budget.
 * New objective `stratified_auc`: the probability that a case scores higher
   than a control of the same cohort. With a cohort intercept in the model,
   the pooled `auc` is raised by differences in case fraction between

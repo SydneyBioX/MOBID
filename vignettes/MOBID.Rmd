@@ -89,7 +89,7 @@ features would fit noise: among millions of candidate panels some will
 separate any 100 samples by chance. MOBID therefore works in two stages.
 A `select_*_features()` function first reduces the features to a *pool*
 of tens to a few hundred, and `optimize_panel()` searches only the pool,
-scoring every candidate by resampling. Two consequences run through this
+scoring every candidate by resampling. Three points run through this
 vignette:
 
 1. Feature selection uses the outcome. Any sample used to choose the pool
@@ -98,6 +98,15 @@ vignette:
 2. The front holds the best of many candidates scored on the same
    resampling. Its metrics are optimistic and are for comparing panels,
    not for reporting.
+3. A search is not automatically better than a simpler method. When the
+   only criteria are discrimination and panel size, a lasso path stopped
+   at a few non-zero coefficients, or forward selection, is a strong and
+   far cheaper baseline, and it is worth running one alongside. The
+   multi-objective search is aimed at what those methods cannot express:
+   criteria that are not a likelihood, such as discrimination in the
+   worst cohort or specificity at a fixed sensitivity, several of them at
+   once, model terms built from transformed features, and a set of
+   alternative panels of each size rather than a single one.
 
 # Installation
 
@@ -357,6 +366,19 @@ trace <- hypervolume_history(result)
 plot(trace$generation, trace$hypervolume, type = "b",
      xlab = "Generation", ylab = "Dominated hypervolume")
 ```
+
+The result also records what the search cost. Time is spent on fitting
+and scoring panels the search has not seen before, so the number of
+distinct panels is the unit to budget in: a short run gives the cost of
+one panel, and with it an estimate for a larger `nsga_control`.
+
+```{r search-stats}
+stats <- control_parameters(result)$search_stats
+unlist(stats[c("fitness_calls", "distinct_panels")])
+```
+
+Here each distinct panel took about
+`r round(1000 * stats$seconds_scoring / stats$distinct_panels)` ms.
 
 # Fitting a panel
 

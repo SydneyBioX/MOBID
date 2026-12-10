@@ -28,7 +28,26 @@ NULL
 .new_fitness_cache <- function() {
   cache <- new.env(parent = emptyenv())
   cache$data <- new.env(parent = emptyenv())
+  # Search accounting: how often the engine asked for a fitness value, how
+  # many of those requests needed a model to be fitted, and the time spent
+  # fitting. The difference between calls and fits is served from the cache.
+  cache$calls <- 0L
+  cache$fits <- 0L
+  cache$fit_seconds <- 0
   cache
+}
+
+# Score one candidate that was not in the cache, recording the cost.
+.score_uncached <- function(cache, key, selection, evaluate_selection) {
+  started <- proc.time()[["elapsed"]]
+  value <- evaluate_selection(selection)
+  if (!is.null(cache)) {
+    cache$fits <- cache$fits + 1L
+    cache$fit_seconds <- cache$fit_seconds +
+      (proc.time()[["elapsed"]] - started)
+  }
+  .cache_set(cache, key, value)
+  value
 }
 
 .cache_get <- function(cache, key) {
@@ -110,13 +129,14 @@ NULL
   if (is.null(dim(x))) {
     selection <- selector(x)
     key <- .panel_key(selection$base_features, context = context)
+    if (!is.null(cache)) {
+      cache$calls <- cache$calls + 1L
+    }
     cached <- .cache_get(cache, key)
     if (!is.null(cached)) {
       return(cached)
     }
-    value <- evaluate_selection(selection)
-    .cache_set(cache, key, value)
-    return(value)
+    return(.score_uncached(cache, key, selection, evaluate_selection))
   }
 
   selections <- lapply(seq_len(nrow(x)), function(i) selector(x[i, ]))
@@ -124,6 +144,9 @@ NULL
     .panel_key(selection$base_features, context = context)
   }, character(1))
   result <- matrix(NA_real_, nrow = nrow(x), ncol = n_objectives)
+  if (!is.null(cache)) {
+    cache$calls <- cache$calls + nrow(x)
+  }
 
   for (key in unique(keys)) {
     idx <- which(keys == key)
@@ -131,8 +154,8 @@ NULL
     if (!is.null(cached)) {
       value <- cached
     } else {
-      value <- evaluate_selection(selections[[idx[[1L]]]])
-      .cache_set(cache, key, value)
+      value <- .score_uncached(cache, key, selections[[idx[[1L]]]],
+                               evaluate_selection)
     }
     result[idx, ] <- matrix(rep(value, length(idx)),
                             nrow = length(idx), byrow = TRUE)

@@ -933,6 +933,11 @@ setMethod("show", "OptimizationResult", function(object) {
   }
   cat("  Search:       ", control$algorithm %||% "NSGA",
       ", fitness mode '", control$fitness_mode %||% "unknown", "'\n", sep = "")
+  stats <- control$search_stats
+  if (!is.null(stats) && isTRUE(stats$fitness_calls > 0)) {
+    cat("  Budget used:  ", stats$distinct_panels, " distinct panels scored (",
+        stats$fitness_calls, " fitness calls)\n", sep = "")
+  }
   cat("  Feature pool: ", length(object@feature_pool),
       " base features, transform '", control$feature_transform %||% "none",
       "'\n", sep = "")
