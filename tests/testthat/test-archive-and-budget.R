@@ -94,6 +94,24 @@ test_that("the archive marks the panels no other panel dominates", {
   expect_true(all(archive$nondominated[!is.na(archive$solution_id)]))
 })
 
+test_that("ecr is imported, because rmoo calls it without declaring it", {
+  # rmoo 0.3.2 lists ecr under Suggests and calls ecr::doNondominatedSorting()
+  # and ecr::computeCrowdingDistance() in every generation. Without ecr in
+  # MOBID's Imports a search fails on a machine that has not installed it.
+  sorting <- tryCatch(
+    get("non_dominated_fronts", envir = asNamespace("rmoo")),
+    error = function(e) NULL
+  )
+  skip_if(is.null(sorting), "rmoo no longer has non_dominated_fronts()")
+  skip_if_not(
+    any(grepl("ecr::", deparse(sorting), fixed = TRUE)),
+    "rmoo no longer calls ecr; the import can be reconsidered"
+  )
+  imports <- strsplit(utils::packageDescription("MOBID")$Imports, ",")[[1]]
+  imports <- sub("\\s*\\(.*$", "", trimws(imports))
+  expect_true("ecr" %in% imports)
+})
+
 test_that(".nondominated_rows() agrees with the definition on ties and duplicates", {
   withr::local_seed(1)
   # Values rounded to one decimal, so that ties and duplicate rows are common
@@ -105,6 +123,10 @@ test_that(".nondominated_rows() agrees with the definition on ties and duplicate
   }, logical(1))
   expect_true(any(duplicated(values)))
   expect_identical(.nondominated_rows(values), by_definition)
+  expect_identical(
+    .nondominated_rows(values),
+    as.logical(ecr::nondominated(t(values)))
+  )
   # .filter_dominated() is the same rule with the directions applied
   directions <- c(a = "maximize", b = "minimize", c = "maximize")
   flipped <- values * rep(c(-1, 1, -1), each = nrow(values))

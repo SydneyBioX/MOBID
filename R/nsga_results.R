@@ -247,8 +247,13 @@ NULL
   n <- nrow(metric_matrix)
   if (n <= 1L) return(seq_len(n))
 
-  # .nondominated_rows() expects a minimisation problem, so flip the sign of
-  # the objectives that are maximised.
+  # ecr::nondominated() expects a minimisation problem with one point per
+  # column, so flip the sign of the objectives that are maximised.
+  #
+  # ecr has to stay in Imports whether or not it is called here: rmoo calls
+  # ecr::doNondominatedSorting() and ecr::computeCrowdingDistance() in every
+  # generation but lists ecr under Suggests, so a search fails on a machine
+  # that has rmoo and not ecr.
   flip <- ifelse(directions == "maximize", -1, 1)
-  which(.nondominated_rows(metric_matrix * rep(flip, each = n)))
+  which(ecr::nondominated(t(metric_matrix) * flip))
 }

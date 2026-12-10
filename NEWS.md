@@ -168,11 +168,6 @@ distributed from GitHub, and several of the changes below alter results.
   arguments, and a metric declared as `function(truth, scores)` is no longer
   passed arguments it does not accept.
 
-## Dependencies
-
-* `ecr` is no longer imported. It was used for one dominance filter, which
-  is now done in the package, and it brought in twenty further packages.
-
 ## Documentation
 
 * The vignette is rewritten around a leak-free workflow: a cohort is held
