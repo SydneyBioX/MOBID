@@ -20,7 +20,8 @@ them is chosen by the analyst rather than fixed in advance by a penalty.
 
 - **Multi-objective search**: NSGA-II/NSGA-III genetic algorithms optimise
   sensitivity, specificity, AUC, partial AUC, panel size and user-defined
-  objectives together, and return every non-dominated panel.
+  objectives together, and return the panels that no other scored panel
+  dominates.
 - **Hard constraints**: require a minimum performance (for example
   sensitivity of at least 0.90) during the search.
 - **Multi-cohort objectives**: worst-cohort AUC, between-cohort gaps and
@@ -85,8 +86,9 @@ result <- optimize_panel(
 # 3. Inspect the Pareto front
 summarize_solutions(result)
 
-# 4. Fit one panel and test it on the cohort that was held out
-panel <- fit_panel(result, solution_id = 1)
+# 4. Fit a panel (without `solution_id`, the most balanced one of the
+#    front) and test it on the cohort that was held out
+panel <- fit_panel(result)
 panel_base_features(panel)
 evaluate_panel(panel, test_x, test_y)$metrics
 ```
@@ -228,13 +230,15 @@ adequate for two; select it with `algorithm = "NSGA-II"`.
 
 **Are there other panels as good as the ones on the front?**
 
-Usually, yes. The front keeps the best panel for each trade-off, and with a
-few dozen samples per class the panels just behind it cannot be told apart
-from it. `evaluated_panels()` lists them:
+Usually, yes. The front keeps the best panel scored for each trade-off, and
+with a few dozen samples per class the panels just behind it differ from it
+by less than the sampling error of the metric. `evaluated_panels()` lists
+them:
 
 ```r
 close <- evaluated_panels(result, within = 0.02)
-panel <- fit_panel(result, features = close$base_features[[2]])
+off_front <- which(is.na(close$solution_id))[1]
+panel <- fit_panel(result, features = close$base_features[[off_front]])
 ```
 
 **How long will a search take?**
@@ -246,7 +250,7 @@ an upper limit:
 
 ```r
 result <- optimize_panel(train_x, train_y, feature_pool = pool,
-                         max_evaluations = 2000)
+                         max_evaluations = 500)
 control_parameters(result)$search_stats
 ```
 

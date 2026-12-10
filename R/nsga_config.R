@@ -336,13 +336,15 @@ NULL
 
     if (iter == 1L && cache$fits > 0L && cache$calls > 0L) {
       per_fit <- cache$fit_seconds / cache$fits
-      remaining_calls <- pop_size * (maxiter - 1L)
+      # In double precision: popSize times maxiter can exceed the integer
+      # range.
+      remaining_calls <- as.numeric(pop_size) * (as.numeric(maxiter) - 1)
       by_generations <- remaining_calls * cache$fits / cache$calls
       by_budget <- max(cache$budget - cache$fits, 0)
       # Name whichever limit is the one that will end the search.
       budget_binds <- by_budget < by_generations
       projected <- min(by_budget, by_generations) * per_fit
-      if (projected >= announce_after) {
+      if (is.finite(projected) && projected >= announce_after) {
         scope <- if (budget_binds) {
           sprintf("The rest of the budget of %s panels",
                   format(cache$budget, scientific = FALSE))

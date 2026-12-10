@@ -1,3 +1,24 @@
+#' Fill In the Axes of a Front Plot
+#'
+#' An axis the caller left as `NULL` becomes the first candidate that the
+#' other axis does not already show, so a plot never puts the same metric on
+#' both axes by default.
+#'
+#' @param x_metric,y_metric The caller's choices, or `NULL`.
+#' @param candidates Column names in order of preference.
+#' @return A list with elements `x` and `y`. An axis for which no candidate
+#'   is left is `NA`.
+#' @noRd
+.resolve_plot_axes <- function(x_metric, y_metric, candidates) {
+  if (is.null(x_metric)) {
+    x_metric <- setdiff(candidates, y_metric)[1L]
+  }
+  if (is.null(y_metric)) {
+    y_metric <- setdiff(candidates, x_metric)[1L]
+  }
+  list(x = x_metric, y = y_metric)
+}
+
 #' Animate Pareto Front Evolution Alongside Feature Inclusion
 #'
 #' Two-panel animated GIF showing how the rank-1 (Pareto) population evolves
@@ -14,8 +35,8 @@
 #'
 #' @param optimization_result An `OptimizationResult` from [optimize_panel()].
 #' @param x_metric,y_metric Objective names for the Pareto panel axes. By
-#'   default the first two objectives of the search; with a single objective
-#'   the second axis is the number of features.
+#'   default the first two objectives of the search. When only one is given,
+#'   the other is the first objective that differs from it.
 #' @param top_n_features Integer; number of features to display on the
 #'   right panel. Default `15`.
 #' @param generations One of: `NULL` (all recorded generations, default), a
@@ -73,14 +94,11 @@ plot_pareto_evolution <- function(optimization_result,
          "record_history = TRUE.", call. = FALSE)
   }
   searched <- names(optimization_result@control$objective_directions)
-  if (is.null(x_metric)) {
-    x_metric <- searched[1L]
-  }
-  if (is.null(y_metric)) {
-    y_metric <- if (length(searched) > 1L) searched[2L] else "n_features"
-  }
-  if (!is.character(x_metric) || length(x_metric) != 1L ||
-      !is.character(y_metric) || length(y_metric) != 1L) {
+  axes <- .resolve_plot_axes(x_metric, y_metric, searched)
+  x_metric <- axes$x
+  y_metric <- axes$y
+  if (!is.character(x_metric) || length(x_metric) != 1L || is.na(x_metric) ||
+      !is.character(y_metric) || length(y_metric) != 1L || is.na(y_metric)) {
     stop("`x_metric` and `y_metric` must each name one objective of the ",
          "search.", call. = FALSE)
   }
@@ -219,13 +237,16 @@ plot_pareto_evolution <- function(optimization_result,
 #'   [evaluate_pareto_solutions()].
 #' @param objectives Optional objective override; passed to
 #'   [evaluate_pareto_solutions()].
-#' @param x_metric Character; column name for the x-axis. Any column of
-#'   [evaluate_pareto_solutions()] output, i.e. `"sensitivity"`,
+#' @param x_metric,y_metric Character; column names for the axes. Any column
+#'   of [evaluate_pareto_solutions()] output, i.e. `"sensitivity"`,
 #'   `"specificity"`, `"auc"`, `"n_features"`, `"n_model_terms"`, or an
-#'   `obj_`-prefixed optimisation objective such as `"obj_auc"`. Default
-#'   `"sensitivity"`.
-#' @param y_metric Character; column name for the y-axis. Same options as
-#'   `x_metric`. Default `"specificity"`.
+#'   `obj_`-prefixed optimisation objective such as `"obj_auc"`. The default
+#'   `NULL` plots the trade-off the search optimised: its first two
+#'   objectives that can be scored on the evaluation data (the `obj_`
+#'   columns; a cohort-aware objective cannot be scored on a single cohort
+#'   and is passed over). When objectives are not re-scored
+#'   (`objectives = NA`) the default is `"auc"` against `"n_features"`.
+#'   `"sensitivity"` and `"specificity"` are taken at a cut-off of 0.5.
 #' @param color_by Column name to map to point colour (e.g. `"n_features"`,
 #'   `"auc"`, an `obj_` column), or `NULL` to disable. Default
 #'   `"n_features"`.
@@ -233,8 +254,8 @@ plot_pareto_evolution <- function(optimization_result,
 #' @param point_alpha Numeric; point transparency. Default `0.7`.
 #' @param viridis_option Character; viridis palette name. Default `"plasma"`.
 #' @param title Character or `NULL`; plot title. Auto-generated when `NULL`.
-#' @param xlab Character or `NULL`; x-axis label. Defaults to `x_metric`.
-#' @param ylab Character or `NULL`; y-axis label. Defaults to `y_metric`.
+#' @param xlab,ylab Character or `NULL`; axis labels. Default to the label
+#'   of the objective for an `obj_` column and to the column name otherwise.
 #' @param color_label Character or `NULL`; color legend label. Defaults to
 #'   `color_by`.
 #' @param connect Logical; if `TRUE`, connect points with a line sorted by the
@@ -271,8 +292,8 @@ plot_pareto_front <- function(optimization_result,
                               y = NULL,
                               cohort = NULL,
                               objectives = NULL,
-                              x_metric = "sensitivity",
-                              y_metric = "specificity",
+                              x_metric = NULL,
+                              y_metric = NULL,
                               color_by = "n_features",
                               point_size = 4,
                               point_alpha = 0.7,
@@ -298,6 +319,23 @@ plot_pareto_front <- function(optimization_result,
     regularized = regularized,
     verbose = verbose
   )
+
+  # By default the axes are the first two objectives of the search that
+  # could be scored on these data (a cohort-aware objective cannot be on a
+  # single cohort), and a default axis never repeats the one the caller
+  # chose.
+  obj_cols <- grep("^obj_", names(plot_df), value = TRUE)
+  scored <- vapply(obj_cols, function(col) any(is.finite(plot_df[[col]])),
+                   logical(1))
+  axes <- .resolve_plot_axes(x_metric, y_metric,
+                             c(obj_cols[scored], "auc", "n_features"))
+  x_metric <- axes$x
+  y_metric <- axes$y
+  if (!is.character(x_metric) || length(x_metric) != 1L ||
+      !is.character(y_metric) || length(y_metric) != 1L) {
+    stop("`x_metric` and `y_metric` must each name one column of ",
+         "evaluate_pareto_solutions().", call. = FALSE)
+  }
 
   requested <- c(x_metric, y_metric, color_by)
   missing_cols <- setdiff(requested, names(plot_df))
@@ -339,8 +377,16 @@ plot_pareto_front <- function(optimization_result,
     p <- p + ggplot2::coord_cartesian(xlim = c(0, 1), ylim = c(0, 1))
   }
 
-  x_label <- if (!is.null(xlab)) xlab else x_metric
-  y_label <- if (!is.null(ylab)) ylab else y_metric
+  objective_labels <- attr(plot_df, "objective_labels")
+  axis_label <- function(metric) {
+    if (metric %in% names(objective_labels)) {
+      objective_labels[[metric]]
+    } else {
+      metric
+    }
+  }
+  x_label <- if (!is.null(xlab)) xlab else axis_label(x_metric)
+  y_label <- if (!is.null(ylab)) ylab else axis_label(y_metric)
 
   p + ggplot2::labs(x = x_label, y = y_label, title = title) +
     ggplot2::theme_bw(base_size = 12)

@@ -117,3 +117,30 @@ test_that("plot_pareto_evolution plots the objectives of the search by default",
     "must each name one objective", fixed = TRUE
   )
 })
+
+test_that("a default axis never repeats the axis that was chosen", {
+  searched <- c("auc", "num_features")
+  expect_identical(.resolve_plot_axes(NULL, NULL, searched),
+                   list(x = "auc", y = "num_features"))
+  expect_identical(.resolve_plot_axes(NULL, "auc", searched),
+                   list(x = "num_features", y = "auc"))
+  expect_identical(.resolve_plot_axes("num_features", NULL, searched),
+                   list(x = "num_features", y = "auc"))
+  expect_identical(.resolve_plot_axes("auc", NULL, searched),
+                   list(x = "auc", y = "num_features"))
+  # Nothing is overridden
+  expect_identical(.resolve_plot_axes("auc", "auc", searched),
+                   list(x = "auc", y = "auc"))
+  # No candidate left for the second axis
+  expect_identical(.resolve_plot_axes(NULL, NULL, "auc"),
+                   list(x = "auc", y = NA_character_))
+
+  skip_if_not_installed("ggplot2")
+  skip_if_not_installed("patchwork")
+  skip_if_not_installed("magick")
+  res <- make_evo_result(make_history())
+  # Only one axis given: the other one is the other objective
+  anim <- plot_pareto_evolution(res, y_metric = "sensitivity",
+                                width = 320, height = 200, fps = 2)
+  expect_s3_class(anim, "magick-image")
+})

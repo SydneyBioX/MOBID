@@ -73,8 +73,8 @@
 #'   labels are mapped. When `x` is a list, `y` is a list of the same length.
 #'   For `SummarizedExperiment` inputs `y` may instead be the name of a
 #'   column of `colData(x)`, which is then looked up in every cohort.
-#' @param objectives Named list of objective descriptors as returned by
-#'   [define_objectives()]. The default trades discrimination (`auc`)
+#' @param objectives Named list of at least two objective descriptors, as
+#'   returned by [define_objectives()]. The default trades discrimination (`auc`)
 #'   against panel size (`num_features`). Neither depends on a
 #'   classification cut-off, so the search ranks panels by how well they
 #'   separate the classes and the operating point is chosen afterwards, on
@@ -195,13 +195,15 @@
 #'   Adds modest overhead (one matrix copy per generation) and is intended for
 #'   diagnostic / visualization use, e.g. plotting how the Pareto front
 #'   evolves over `maxiter`.
-#' @param max_evaluations `NULL` (default) or a positive integer: the largest
-#'   number of distinct panels the search may fit and score. Fitting panels
-#'   is what takes the time, and the engine asks for the same panel many
-#'   times, so this is the unit to budget in. Once the budget is spent,
-#'   panels that have not been scored are no longer fitted and the search
-#'   stops at the end of that generation, whatever `nsga_control$maxiter`
-#'   says. The front is then taken from the panels scored up to that point.
+#' @param max_evaluations `NULL` (default, no limit) or a positive whole
+#'   number: the largest number of distinct panels the search may fit and
+#'   score. Fitting panels is what takes the time, and the engine asks for
+#'   the same panel many times, so this is the unit to budget in. Once the
+#'   budget is spent, panels that have not been scored are no longer fitted
+#'   and the search stops at the end of that generation, whatever
+#'   `nsga_control$maxiter` says. The front is then taken from the panels
+#'   scored up to that point; if none of them was feasible the call stops
+#'   with an error.
 #' @param selection_threshold How a weight vector is decoded into a panel.
 #'   `"adaptive"` (default) sorts the weights and cuts at the largest drop
 #'   between consecutive weights, keeping the features above it (at least the
@@ -223,10 +225,12 @@
 #' and those fields are absent. [`calibrate_panel()`] and
 #' [`evaluate_pareto_solutions()`] use the held-out partition when present;
 #' retrieve it with [heldout_data()].
-#' @return An `OptimizationResult` containing the Pareto-optimal solutions.
-#'   Use [summarize_solutions()] to inspect solutions and [fit_panel()] to
-#'   fit a model on a selected solution. [evaluated_panels()] returns every
-#'   panel the search scored, including those that are not on the front.
+#' @return An `OptimizationResult` containing the Pareto front: the feasible
+#'   panels that no other panel scored during the search dominates, numbered
+#'   by panel size. Use [summarize_solutions()] to inspect them and
+#'   [fit_panel()] to fit a model on one of them. [evaluated_panels()]
+#'   returns every panel the search scored, including those that are not on
+#'   the front.
 #'   `control_parameters(result)$search_stats`
 #'   records what the search cost: `fitness_calls` (how often the engine asked
 #'   for a candidate's objectives), `distinct_panels` (how many of those
@@ -315,9 +319,13 @@ optimize_panel <- function(x, y,
   fitness_cv_folds <- opts$fitness_cv_folds
   n_val_splits <- opts$n_val_splits
   heldout_ratio <- opts$heldout_ratio
-  if (!is.null(max_evaluations)) {
-    max_evaluations <- .validate_positive_integer(max_evaluations,
-                                                  "max_evaluations")
+  max_evaluations <- .validate_max_evaluations(max_evaluations)
+  if (!is.list(objectives) || length(objectives) < 2L) {
+    stop(
+      "`objectives` must name at least two objectives; add `num_features` ",
+      "to trade the metric against panel size.",
+      call. = FALSE
+    )
   }
 
   if (fitness_mode == "in_sample") {
@@ -644,16 +652,22 @@ optimize_panel <- function(x, y,
     )
   }
 
-  # Extract the Pareto front, re-evaluate, drop infeasible/dominated solutions,
-  # and assemble the wide-format solutions data frame.
-  solutions_df <- .build_pareto_solutions_df(
-    nsga_result, fitness_fn$evaluate, objectives, objective_directions
-  )
-
-  # Every distinct panel the search scored, not only the non-dominated ones.
+  # Every distinct panel the search scored. The front is the set of feasible
+  # panels in it that no other scored panel dominates, which the final
+  # population of the engine does not always contain in full.
   archive_df <- .build_archive_df(
-    fitness_fn$stats$log, objectives, objective_directions, solutions_df
+    fitness_fn$stats$log, objectives, objective_directions
   )
+  solutions_df <- .solutions_from_archive(
+    archive_df, fitness_fn$transform, objectives
+  )
+  if (is.null(solutions_df)) {
+    .stop_without_front(
+      nsga_result, fitness_fn$evaluate, objectives,
+      n_scored = fitness_fn$stats$fits,
+      budget_spent = identical(search_stats$stopped_by, "max_evaluations")
+    )
+  }
 
   # Build control parameters to store
   control <- list(

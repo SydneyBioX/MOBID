@@ -27,14 +27,13 @@ A data frame with one row per distinct panel and the columns
 \code{base_features} (list-column of feature names), \code{n_features}, one
 column per objective, \code{feasible} (\code{FALSE} for a panel whose model could
 not be fitted, whose metrics were undefined or which violated a
-constraint; its objectives are \code{NA}), \code{nondominated} (\code{TRUE} if no
-other evaluated panel is at least as good on every objective and better
-on one) and \code{solution_id} (the panel's id on the front, \code{NA} if it is
-not on it). With \code{within}, the rows are
-ordered by size and then from best to worst, and a column \code{gap} gives
-the distance from the best panel of that size. A result created before
-the archive existed, or by hand without one, gives a data frame with no
-rows.
+constraint; its objectives are \code{NA}) and \code{solution_id} (the panel's id
+on the front; \code{NA} if another evaluated panel is at least as good on
+every objective and better on one, or if the panel is infeasible). With
+\code{within}, the rows are ordered by size and then from best to worst, and
+a column \code{gap} gives the distance from the best panel of that size. A
+result created before the archive existed, or by hand without one,
+gives a data frame with no rows, with or without \code{within}.
 }
 \description{
 \code{\link[=optimize_panel]{optimize_panel()}} returns the non-dominated panels, but on the way it
@@ -42,7 +41,13 @@ fits and scores many more. \code{evaluated_panels()} returns all of them, and
 can pick out the panels that are close to the best of their size.
 }
 \details{
-The front keeps one panel per trade-off: the one with the best value. With
+The front returned by \code{\link[=solutions]{solutions()}} is the set of feasible panels in this
+archive that no other scored panel dominates; they are the rows with a
+\code{solution_id}. It is taken from the archive and not from the population
+the search ends with, because an evolutionary search can discard a
+non-dominated panel along the way.
+
+The front keeps, for each trade-off, the panel with the best value. With
 the sample sizes of omics studies that winner is rarely special. A
 resampled metric has a sampling error of a few hundredths (the standard
 error of an AUC near 0.8 estimated from 50 cases and 50 controls is about
@@ -50,13 +55,6 @@ error of an AUC near 0.8 estimated from 50 cases and 50 controls is about
 supported by the data just as well, and one of them may be preferable for
 reasons the objectives do not capture, such as assay cost or known
 biology. \code{within} returns that set.
-
-The front returned by \code{\link[=solutions]{solutions()}} is the non-dominated set of the final
-population. It usually coincides with the non-dominated set of everything
-that was scored. With several objectives and a small population, however,
-the engine can discard a non-dominated panel along the way, because the
-population has room for only so many. The \code{nondominated} column marks
-every panel that no other evaluated panel dominates, on the front or not.
 
 Like the metrics of the front, the values here are the ones the search
 optimised. They are optimistic and are for comparing panels with each
@@ -86,8 +84,9 @@ head(panels[, c("evaluation", "n_features", "auc", "solution_id")])
 close <- evaluated_panels(opt, within = 0.02)
 close[, c("n_features", "auc", "gap", "solution_id")]
 
-# Fit one that is not on the front
-fit_panel(opt, features = close$base_features[[nrow(close)]])
+# Fit a panel that is not on the front
+off_front <- which(panels$feasible & is.na(panels$solution_id))[1]
+fit_panel(opt, features = panels$base_features[[off_front]])
 }
 \seealso{
 \code{\link[=solutions]{solutions()}} for the front, \code{\link[=nsga_history]{nsga_history()}} for the population

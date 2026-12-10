@@ -28,16 +28,17 @@ distributed from GitHub, and several of the changes below alter results.
   held-out share stays independent of feature selection and
   `calibrate_panel()` keeps its false-positive guarantee.
 * `evaluated_panels()` returns every distinct panel a search scored, with
-  its objective values and whether any other scored panel dominates it. The
-  panels are stored in the new `archive` slot of `OptimizationResult`. With
-  `within`, it returns the panels whose value is within a tolerance of the
-  best panel of the same size: with the sample sizes of omics studies these
-  cannot be told apart from the best one, so the choice between them can
-  be made on other grounds. `fit_panel(result, features = ...)` fits any of
-  them.
+  its objective values and, for the panels on the front, their
+  `solution_id`. The panels are stored in the new `archive` slot of
+  `OptimizationResult`. With `within`, it returns the panels whose value is
+  within a tolerance of the best panel of the same size: with the sample
+  sizes of omics studies these differ from the best one by less than the
+  sampling error of the metric, so the choice between them can be made on
+  other grounds. `fit_panel(result, features = ...)` fits any of them.
 * `optimize_panel()` gains `max_evaluations`, the largest number of
   distinct panels the search may fit. When it is reached the search stops
-  at the end of the generation and returns the front found so far.
+  at the end of the generation and returns the front of the panels scored
+  up to that point.
 * A search that would take more than a minute says so after its first
   generation, with the time the remaining budget would take at the speed
   measured so far.
@@ -75,8 +76,24 @@ distributed from GitHub, and several of the changes below alter results.
   does not depend on a cut-off, and the threshold is chosen afterwards with
   `calibrate_panel()` or `find_threshold_for_sensitivity()`. Pass
   `define_objectives(c("sensitivity", "specificity", "num_features"))` for
-  the previous behaviour. `plot_pareto_evolution()` plots the first two
-  objectives of the search unless `x_metric` and `y_metric` are given.
+  the previous behaviour. `plot_pareto_evolution()` and
+  `plot_pareto_front()` plot the first two objectives of the search unless
+  `x_metric` and `y_metric` are given; they used to plot sensitivity
+  against specificity.
+* The front returned by `optimize_panel()` is the set of feasible panels
+  that no other panel scored during the search dominates. It used to be the
+  non-dominated part of the population the engine ended with. That
+  population does not always keep every non-dominated panel: NSGA-III as
+  implemented in rmoo 0.3.2 can drop one between generations, and the front
+  then held a panel that a discarded panel dominated (in about one run in
+  eight at small search budgets in our tests, less often at larger ones,
+  and in no run with NSGA-II). Solutions are now numbered by panel size and
+  then in the order the search scored them, so `solution_id = 1` is the
+  smallest panel.
+* `nsga_history()` reports the objectives of an infeasible individual as
+  `NA`, not as the penalty of one million the engine works with, and such
+  an individual is never marked `is_pareto`. `hypervolume_history()`
+  leaves these individuals out.
 * `optimize_panel()` no longer seeds the random number generator by default
   (`seed = NULL`). A supplied `seed` is scoped to the call and leaves the
   global random number stream as it found it.
@@ -152,7 +169,8 @@ distributed from GitHub, and several of the changes below alter results.
   value, a constraint was violated or the model could not be fitted.
 * `optimize_panel()` rejects missing outcomes, non-finite feature values and
   feature names that contain the transform separator before the search
-  starts.
+  starts. It also asks for at least two objectives; a single objective
+  used to fail inside the engine.
 * A `data.frame` passed as `x` is no longer mistaken for a list of cohorts.
 * `define_objectives()` and `build_objectives()` accept `directions` for a
   subset of the metrics.

@@ -140,6 +140,34 @@ ensure_binary_response <- function(y, positive = NULL, negative = NULL) {
   as.integer(x)
 }
 
+#' Validate the Evaluation Budget
+#'
+#' `NULL` and `Inf` both mean that the search is not limited. Anything else
+#' has to be a whole number that fits in an integer; a fraction is rejected
+#' rather than truncated, so that `max_evaluations = 0.5` does not become a
+#' budget of zero.
+#'
+#' @param max_evaluations The value to validate.
+#' @return `NULL` or an integer.
+#' @noRd
+.validate_max_evaluations <- function(max_evaluations) {
+  if (is.null(max_evaluations)) {
+    return(NULL)
+  }
+  scalar <- is.numeric(max_evaluations) && length(max_evaluations) == 1L &&
+    !is.na(max_evaluations)
+  if (scalar && max_evaluations == Inf) {
+    return(NULL)
+  }
+  if (!scalar || max_evaluations < 1 ||
+      max_evaluations != floor(max_evaluations) ||
+      max_evaluations > .Machine$integer.max) {
+    stop("`max_evaluations` must be NULL or a positive whole number.",
+         call. = FALSE)
+  }
+  as.integer(max_evaluations)
+}
+
 #' Validate a Numeric Scalar in the Unit Interval
 #'
 #' Checks that a parameter is a single non-missing numeric value inside the unit

@@ -106,8 +106,8 @@ vignette:
    methods cannot express:
    criteria that are not a likelihood, such as discrimination in the
    worst cohort or specificity at a fixed sensitivity, several of them at
-   once, model terms built from transformed features, and a set of
-   alternative panels of each size rather than a single one.
+   once, and a set of alternative panels of each size rather than a single
+   one.
 
 # Installation
 
@@ -250,8 +250,9 @@ vapply(objectives, function(objective) objective$direction, character(1))
 ```
 
 Without an `objectives` argument, `optimize_panel()` uses `auc` and
-`num_features`. A rule-out test would instead use
-`define_objectives("specificity_at_sensitivity", params = list(specificity_at_sensitivity = list(target_sensitivity = 0.95)))`.
+`num_features`. A search needs at least two objectives. A rule-out test
+would trade specificity at a required sensitivity against panel size:
+`define_objectives(c("specificity_at_sensitivity", "num_features"), params = list(specificity_at_sensitivity = list(target_sensitivity = 0.95)))`.
 Hard requirements are expressed as constraints, for example
 `min_metric_constraint("auc", 0.7)`, and custom metrics are added with
 `register_metric()`.
@@ -317,8 +318,8 @@ The arguments, in turn:
   `n_partitions` sets the number of NSGA-III reference directions, which
   should not exceed `popSize`. The argument `max_evaluations` bounds the
   run directly: it is the largest number of distinct panels the search
-  may fit, after which the search stops and returns the front found so
-  far.
+  may fit, after which the search stops and returns the front of the
+  panels scored up to that point.
 * `seed` makes the partition, the resampling folds and the search
   reproducible for this call, and leaves the session's random number
   stream untouched.
@@ -342,9 +343,10 @@ front <- summarize_solutions(result)
 front
 ```
 
-Each row is a panel that no other panel found beats on all three
-objectives. Larger panels reach a higher cross-validated AUC, which is
-the trade-off the front makes explicit.
+Each row is a panel that no other panel the search scored dominates:
+none is at least as good on all three objectives and better on one. The
+solutions are numbered by panel size. Larger panels reach a higher
+cross-validated AUC, which is the trade-off the front makes explicit.
 
 The features of a solution are available in two forms: the features to
 measure, and the model terms built from them.
@@ -363,8 +365,8 @@ analyze_feature_stability(result)
 
 ## Panels the front leaves out {#near-optimal}
 
-The front keeps, for each trade-off, the panel with the best values. The
-search scored many more panels, and most of the differences between them
+The front keeps, for each trade-off, the best panel the search scored.
+The search scored many more panels, and most of the differences between them
 are smaller than the uncertainty of the estimates. For a classifier that
 is fixed in advance, the standard error of an AUC follows from the
 number of cases and controls (Hanley and McNeil, 1982, *Radiology*
@@ -405,11 +407,16 @@ four[, c("auc", "min_cohort_auc", "gap", "solution_id")]
 sort(table(unlist(four$base_features)), decreasing = TRUE)
 ```
 
-A feature that is in nearly all of these panels is hard to replace. The
-others can be exchanged for one another at a cost too small to measure
-with these data, which leaves room to choose on other grounds, such as an
-assay that already
-exists or a transcript that is abundant enough to measure reliably. Any
+A feature that is in nearly all of these panels is one the search kept
+returning to. The list covers only the panels the search happened to
+score, `r sum(evaluated_panels(result)$n_features == 4)` of the
+`r format(choose(length(feature_pool(result)), 4), big.mark = ",")`
+panels of four features that can be formed from this pool, so it shows
+that alternatives exist, not how many there are or which features are
+indispensable. The panels listed can be exchanged for one another at a
+cost too small to measure with these data, which leaves room to choose
+on other grounds, such as an assay that already exists or a transcript
+that is abundant enough to measure reliably. Any
 panel of the archive can be fitted in the same way as a solution of the
 front, with `fit_panel(result, features = four$base_features[[2]])`. Its
 search-time value is as optimistic as those of the front, so it needs
@@ -488,8 +495,17 @@ data.frame(
 )
 ```
 
+`plot_pareto_front()` plots the values on the test cohort. Its axes are
+the objectives of the search, scored on the data it is given; the
+worst-cohort AUC is not defined for a single cohort, so the plot is asked
+for the other two.
+
 ```{r front-plot, eval = requireNamespace("ggplot2", quietly = TRUE)}
-plot_pareto_front(result, test, "status", verbose = FALSE)
+plot_pareto_front(
+    result, test, "status",
+    objectives = define_objectives(c("auc", "num_features")),
+    verbose = FALSE
+)
 ```
 
 ## Cohort by cohort
@@ -571,9 +587,12 @@ that matter, the lasso panel is the simpler choice.
 The table covers only what both methods can do. It leaves out the other
 objective of this search, discrimination in the worst cohort, and
 everything else a penalised likelihood does not target: metrics at a
-fixed operating point, hard constraints, model terms built from ratios
-of features, and the [set of near-equivalent panels](#near-optimal) of
-each size. Whether these matter depends on the test being developed.
+fixed operating point, hard constraints, and the
+[set of near-equivalent panels](#near-optimal) of each size. The lasso
+here was also given the features themselves, whereas the search scores
+ratios of them; a lasso can be run on ratios too, but it then penalises
+the number of ratios and not the number of features to measure. Whether
+these matter depends on the test being developed.
 Running the baseline shows what the additional machinery buys for the
 data at hand.
 

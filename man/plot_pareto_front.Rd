@@ -10,8 +10,8 @@ plot_pareto_front(
   y = NULL,
   cohort = NULL,
   objectives = NULL,
-  x_metric = "sensitivity",
-  y_metric = "specificity",
+  x_metric = NULL,
+  y_metric = NULL,
   color_by = "n_features",
   point_size = 4,
   point_alpha = 0.7,
@@ -44,14 +44,16 @@ stored the same way.}
 \item{objectives}{Optional objective override; passed to
 \code{\link[=evaluate_pareto_solutions]{evaluate_pareto_solutions()}}.}
 
-\item{x_metric}{Character; column name for the x-axis. Any column of
-\code{\link[=evaluate_pareto_solutions]{evaluate_pareto_solutions()}} output, i.e. \code{"sensitivity"},
+\item{x_metric, y_metric}{Character; column names for the axes. Any column
+of \code{\link[=evaluate_pareto_solutions]{evaluate_pareto_solutions()}} output, i.e. \code{"sensitivity"},
 \code{"specificity"}, \code{"auc"}, \code{"n_features"}, \code{"n_model_terms"}, or an
-\code{obj_}-prefixed optimisation objective such as \code{"obj_auc"}. Default
-\code{"sensitivity"}.}
-
-\item{y_metric}{Character; column name for the y-axis. Same options as
-\code{x_metric}. Default \code{"specificity"}.}
+\code{obj_}-prefixed optimisation objective such as \code{"obj_auc"}. The default
+\code{NULL} plots the trade-off the search optimised: its first two
+objectives that can be scored on the evaluation data (the \code{obj_}
+columns; a cohort-aware objective cannot be scored on a single cohort
+and is passed over). When objectives are not re-scored
+(\code{objectives = NA}) the default is \code{"auc"} against \code{"n_features"}.
+\code{"sensitivity"} and \code{"specificity"} are taken at a cut-off of 0.5.}
 
 \item{color_by}{Column name to map to point colour (e.g. \code{"n_features"},
 \code{"auc"}, an \code{obj_} column), or \code{NULL} to disable. Default
@@ -65,9 +67,8 @@ stored the same way.}
 
 \item{title}{Character or \code{NULL}; plot title. Auto-generated when \code{NULL}.}
 
-\item{xlab}{Character or \code{NULL}; x-axis label. Defaults to \code{x_metric}.}
-
-\item{ylab}{Character or \code{NULL}; y-axis label. Defaults to \code{y_metric}.}
+\item{xlab, ylab}{Character or \code{NULL}; axis labels. Default to the label
+of the objective for an \code{obj_} column and to the column name otherwise.}
 
 \item{color_label}{Character or \code{NULL}; color legend label. Defaults to
 \code{color_by}.}

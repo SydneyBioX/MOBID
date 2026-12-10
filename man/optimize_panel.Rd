@@ -44,8 +44,8 @@ labels are mapped. When \code{x} is a list, \code{y} is a list of the same lengt
 For \code{SummarizedExperiment} inputs \code{y} may instead be the name of a
 column of \code{colData(x)}, which is then looked up in every cohort.}
 
-\item{objectives}{Named list of objective descriptors as returned by
-\code{\link[=define_objectives]{define_objectives()}}. The default trades discrimination (\code{auc})
+\item{objectives}{Named list of at least two objective descriptors, as
+returned by \code{\link[=define_objectives]{define_objectives()}}. The default trades discrimination (\code{auc})
 against panel size (\code{num_features}). Neither depends on a
 classification cut-off, so the search ranks panels by how well they
 separate the classes and the operating point is chosen afterwards, on
@@ -194,19 +194,23 @@ Adds modest overhead (one matrix copy per generation) and is intended for
 diagnostic / visualization use, e.g. plotting how the Pareto front
 evolves over \code{maxiter}.}
 
-\item{max_evaluations}{\code{NULL} (default) or a positive integer: the largest
-number of distinct panels the search may fit and score. Fitting panels
-is what takes the time, and the engine asks for the same panel many
-times, so this is the unit to budget in. Once the budget is spent,
-panels that have not been scored are no longer fitted and the search
-stops at the end of that generation, whatever \code{nsga_control$maxiter}
-says. The front is then taken from the panels scored up to that point.}
+\item{max_evaluations}{\code{NULL} (default, no limit) or a positive whole
+number: the largest number of distinct panels the search may fit and
+score. Fitting panels is what takes the time, and the engine asks for
+the same panel many times, so this is the unit to budget in. Once the
+budget is spent, panels that have not been scored are no longer fitted
+and the search stops at the end of that generation, whatever
+\code{nsga_control$maxiter} says. The front is then taken from the panels
+scored up to that point; if none of them was feasible the call stops
+with an error.}
 }
 \value{
-An \code{OptimizationResult} containing the Pareto-optimal solutions.
-Use \code{\link[=summarize_solutions]{summarize_solutions()}} to inspect solutions and \code{\link[=fit_panel]{fit_panel()}} to
-fit a model on a selected solution. \code{\link[=evaluated_panels]{evaluated_panels()}} returns every
-panel the search scored, including those that are not on the front.
+An \code{OptimizationResult} containing the Pareto front: the feasible
+panels that no other panel scored during the search dominates, numbered
+by panel size. Use \code{\link[=summarize_solutions]{summarize_solutions()}} to inspect them and
+\code{\link[=fit_panel]{fit_panel()}} to fit a model on one of them. \code{\link[=evaluated_panels]{evaluated_panels()}}
+returns every panel the search scored, including those that are not on
+the front.
 \code{control_parameters(result)$search_stats}
 records what the search cost: \code{fitness_calls} (how often the engine asked
 for a candidate's objectives), \code{distinct_panels} (how many of those

@@ -176,6 +176,58 @@ test_that("color_by = NULL produces plot without colour mapping", {
   expect_false("colour" %in% mapping_names)
 })
 
+test_that("plot_pareto_front plots the objectives of the search by default", {
+  skip_if_not_installed("ggplot2")
+  sim <- simulate_expression_data(p = 20, n = 40, k = 3, seed = 1)
+  opt <- optimize_panel(
+    sim$x_list[1:2], sim$y_list[1:2],
+    objectives = define_objectives(c("auc", "min_cohort_auc", "num_features")),
+    max_features = 4, feature_transform = "none", regularized = FALSE,
+    algorithm = "NSGA-II", nsga_control = list(popSize = 12, maxiter = 2),
+    seed = 1
+  )
+  axis <- function(plot, which) rlang::as_label(plot$mapping[[which]])
 
+  # Two cohorts: the first two objectives
+  both <- plot_pareto_front(opt, sim$x_list[2:3], sim$y_list[2:3],
+                            verbose = FALSE)
+  expect_identical(axis(both, "x"), "obj_auc")
+  expect_identical(axis(both, "y"), "obj_min_cohort_auc")
+  expect_true(all(is.finite(both$data$obj_min_cohort_auc)))
 
+  # One cohort: the worst-cohort AUC cannot be scored and is passed over
+  expect_warning(
+    single <- plot_pareto_front(opt, sim$x_list[[3]], sim$y_list[[3]],
+                                verbose = FALSE),
+    "Cohort-aware objective"
+  )
+  expect_identical(axis(single, "x"), "obj_auc")
+  expect_identical(axis(single, "y"), "obj_num_features")
+  expect_true(all(is.finite(single$data$obj_auc)))
+  # The axes carry the labels of the objectives
+  labels <- attr(single$data, "objective_labels")
+  expect_identical(single$labels$x, labels[["obj_auc"]])
+  expect_identical(single$labels$y, labels[["obj_num_features"]])
+
+  # Objectives not re-scored: descriptive columns
+  plain <- plot_pareto_front(opt, sim$x_list[[3]], sim$y_list[[3]],
+                             objectives = NA, verbose = FALSE)
+  expect_identical(axis(plain, "x"), "auc")
+  expect_identical(axis(plain, "y"), "n_features")
+
+  # A chosen axis is kept, and the other one does not repeat it
+  chosen <- plot_pareto_front(opt, sim$x_list[2:3], sim$y_list[2:3],
+                              y_metric = "obj_auc", verbose = FALSE)
+  expect_identical(axis(chosen, "x"), "obj_min_cohort_auc")
+  expect_identical(axis(chosen, "y"), "obj_auc")
+  classic <- plot_pareto_front(opt, sim$x_list[2:3], sim$y_list[2:3],
+                               x_metric = "sensitivity",
+                               y_metric = "specificity", verbose = FALSE)
+  expect_identical(axis(classic, "x"), "sensitivity")
+  expect_error(
+    plot_pareto_front(opt, sim$x_list[2:3], sim$y_list[2:3],
+                      x_metric = "no_such_metric", verbose = FALSE),
+    "not available in the evaluated Pareto data"
+  )
+})
 

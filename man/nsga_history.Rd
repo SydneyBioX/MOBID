@@ -15,13 +15,17 @@ nsga_history(object)
 \value{
 A data frame with one row per individual per generation. Columns:
 \code{generation} (integer), \code{individual} (row in the population),
-\code{rank} (integer NSGA rank, 1 = Pareto-optimal), \code{is_pareto} (logical),
+\code{rank} (integer NSGA rank; 1 is the non-dominated set of that
+generation's population), \code{is_pareto} (logical, \code{rank == 1}),
 one column per objective with values in the user-facing direction (i.e.
 maximize objectives are reported on their original scale, not the
 negated minimization form rmoo uses internally), \code{n_features} (panel
 size), and \code{base_features} (a list-column of character vectors giving
-the base feature names selected for each individual). Returns an empty
-data frame if no history was recorded.
+the base feature names selected for each individual). An individual
+that was infeasible (its model could not be fitted, a metric was
+undefined, a constraint was violated, or it was not scored because
+\code{max_evaluations} was spent) has \code{NA} objectives and \code{is_pareto = FALSE}.
+Returns an empty data frame if no history was recorded.
 }
 \description{
 Retrieve the per-generation NSGA population recorded during optimization.

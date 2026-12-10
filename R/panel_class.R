@@ -294,13 +294,17 @@ setMethod(
 #' @param object An `OptimizationResult`.
 #' @return A data frame with one row per individual per generation. Columns:
 #'   `generation` (integer), `individual` (row in the population),
-#'   `rank` (integer NSGA rank, 1 = Pareto-optimal), `is_pareto` (logical),
+#'   `rank` (integer NSGA rank; 1 is the non-dominated set of that
+#'   generation's population), `is_pareto` (logical, `rank == 1`),
 #'   one column per objective with values in the user-facing direction (i.e.
 #'   maximize objectives are reported on their original scale, not the
 #'   negated minimization form rmoo uses internally), `n_features` (panel
 #'   size), and `base_features` (a list-column of character vectors giving
-#'   the base feature names selected for each individual). Returns an empty
-#'   data frame if no history was recorded.
+#'   the base feature names selected for each individual). An individual
+#'   that was infeasible (its model could not be fitted, a metric was
+#'   undefined, a constraint was violated, or it was not scored because
+#'   `max_evaluations` was spent) has `NA` objectives and `is_pareto = FALSE`.
+#'   Returns an empty data frame if no history was recorded.
 #' @export
 #' @examples
 #' sim <- simulate_expression_data(p = 30, n = 40, k = 2, seed = 1)
@@ -338,7 +342,13 @@ setMethod(
 #' can pick out the panels that are close to the best of their size.
 #'
 #' @details
-#' The front keeps one panel per trade-off: the one with the best value. With
+#' The front returned by [solutions()] is the set of feasible panels in this
+#' archive that no other scored panel dominates; they are the rows with a
+#' `solution_id`. It is taken from the archive and not from the population
+#' the search ends with, because an evolutionary search can discard a
+#' non-dominated panel along the way.
+#'
+#' The front keeps, for each trade-off, the panel with the best value. With
 #' the sample sizes of omics studies that winner is rarely special. A
 #' resampled metric has a sampling error of a few hundredths (the standard
 #' error of an AUC near 0.8 estimated from 50 cases and 50 controls is about
@@ -346,13 +356,6 @@ setMethod(
 #' supported by the data just as well, and one of them may be preferable for
 #' reasons the objectives do not capture, such as assay cost or known
 #' biology. `within` returns that set.
-#'
-#' The front returned by [solutions()] is the non-dominated set of the final
-#' population. It usually coincides with the non-dominated set of everything
-#' that was scored. With several objectives and a small population, however,
-#' the engine can discard a non-dominated panel along the way, because the
-#' population has room for only so many. The `nondominated` column marks
-#' every panel that no other evaluated panel dominates, on the front or not.
 #'
 #' Like the metrics of the front, the values here are the ones the search
 #' optimised. They are optimistic and are for comparing panels with each
@@ -371,14 +374,13 @@ setMethod(
 #'   `base_features` (list-column of feature names), `n_features`, one
 #'   column per objective, `feasible` (`FALSE` for a panel whose model could
 #'   not be fitted, whose metrics were undefined or which violated a
-#'   constraint; its objectives are `NA`), `nondominated` (`TRUE` if no
-#'   other evaluated panel is at least as good on every objective and better
-#'   on one) and `solution_id` (the panel's id on the front, `NA` if it is
-#'   not on it). With `within`, the rows are
-#'   ordered by size and then from best to worst, and a column `gap` gives
-#'   the distance from the best panel of that size. A result created before
-#'   the archive existed, or by hand without one, gives a data frame with no
-#'   rows.
+#'   constraint; its objectives are `NA`) and `solution_id` (the panel's id
+#'   on the front; `NA` if another evaluated panel is at least as good on
+#'   every objective and better on one, or if the panel is infeasible). With
+#'   `within`, the rows are ordered by size and then from best to worst, and
+#'   a column `gap` gives the distance from the best panel of that size. A
+#'   result created before the archive existed, or by hand without one,
+#'   gives a data frame with no rows, with or without `within`.
 #' @seealso [solutions()] for the front, [nsga_history()] for the population
 #'   of every generation.
 #' @export
@@ -399,8 +401,9 @@ setMethod(
 #' close <- evaluated_panels(opt, within = 0.02)
 #' close[, c("n_features", "auc", "gap", "solution_id")]
 #'
-#' # Fit one that is not on the front
-#' fit_panel(opt, features = close$base_features[[nrow(close)]])
+#' # Fit a panel that is not on the front
+#' off_front <- which(panels$feasible & is.na(panels$solution_id))[1]
+#' fit_panel(opt, features = panels$base_features[[off_front]])
 setGeneric("evaluated_panels", function(object, ...)
   standardGeneric("evaluated_panels"))
 
@@ -411,13 +414,21 @@ setMethod(
   "evaluated_panels",
   signature = "OptimizationResult",
   definition = function(object, within = NULL, metric = NULL, ...) {
-    archive <- object@archive
+    # A result saved before the archive existed has no such slot.
+    archive <- if (methods::.hasSlot(object, "archive")) {
+      object@archive
+    } else {
+      data.frame()
+    }
     if (is.null(within)) {
       return(archive)
     }
     if (!is.numeric(within) || length(within) != 1L || is.na(within) ||
         within < 0) {
       stop("`within` must be a single non-negative number.", call. = FALSE)
+    }
+    if (!nrow(archive)) {
+      return(archive)
     }
     directions <- object@control$objective_directions
     candidates <- setdiff(names(directions), "num_features")
@@ -442,8 +453,15 @@ setMethod(
     # `value` is now smaller-is-better; the gap is the distance from the
     # best panel of the same size.
     best <- stats::ave(value, archive$n_features, FUN = min)
-    archive$gap <- value - best
-    archive <- archive[archive$gap <= within, , drop = FALSE]
+    # A metric such as the AUC moves in steps of one over the number of
+    # case-control pairs, so a panel can be exactly `within` behind the best
+    # one. The tolerance keeps rounding in the subtraction from deciding
+    # whether such a panel is returned.
+    tolerance <- sqrt(.Machine$double.eps)
+    gap <- value - best
+    gap[gap < tolerance] <- 0
+    archive$gap <- gap
+    archive <- archive[gap <= within + tolerance, , drop = FALSE]
     archive <- archive[order(archive$n_features, archive$gap,
                              archive$evaluation), , drop = FALSE]
     rownames(archive) <- NULL

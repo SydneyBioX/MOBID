@@ -22,8 +22,8 @@ plot_pareto_evolution(
 \item{optimization_result}{An \code{OptimizationResult} from \code{\link[=optimize_panel]{optimize_panel()}}.}
 
 \item{x_metric, y_metric}{Objective names for the Pareto panel axes. By
-default the first two objectives of the search; with a single objective
-the second axis is the number of features.}
+default the first two objectives of the search. When only one is given,
+the other is the first objective that differs from it.}
 
 \item{top_n_features}{Integer; number of features to display on the
 right panel. Default \code{15}.}

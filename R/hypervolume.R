@@ -127,6 +127,13 @@ setMethod(
     if (!all(obj_names %in% names(hist))) {
       stop("Objective columns missing from nsga_history().", call. = FALSE)
     }
+    # Infeasible individuals have no objective values and enclose no volume.
+    scored <- rowSums(!is.finite(as.matrix(hist[, obj_names, drop = FALSE]))) == 0L
+    hist <- hist[scored, , drop = FALSE]
+    if (!nrow(hist)) {
+      stop("No feasible individual was recorded in nsga_history().",
+           call. = FALSE)
+    }
 
     if (is.null(ref)) {
       final_gen <- max(hist$generation)
@@ -138,7 +145,7 @@ setMethod(
       ref <- .auto_reference(as.matrix(final_pareto), directions, ref_buffer)
     }
 
-    gens <- sort(unique(hist$generation))
+    gens <- sort(unique(nsga_history(object)$generation))
     hv <- vapply(gens, function(g) {
       rows <- if (isTRUE(include_dominated)) {
         hist$generation == g
