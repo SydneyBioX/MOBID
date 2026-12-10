@@ -6,17 +6,34 @@
 #'
 #' @param x_metric,y_metric The caller's choices, or `NULL`.
 #' @param candidates Column names in order of preference.
+#' @param key Function mapping column names to the metric they hold. Two
+#'   columns with the same key (`auc` and `obj_auc`, say) show the same
+#'   metric and are not paired.
 #' @return A list with elements `x` and `y`. An axis for which no candidate
 #'   is left is `NA`.
 #' @noRd
-.resolve_plot_axes <- function(x_metric, y_metric, candidates) {
+.resolve_plot_axes <- function(x_metric, y_metric, candidates,
+                               key = identity) {
+  free <- function(taken) {
+    candidates[!key(candidates) %in% key(taken)][1L]
+  }
   if (is.null(x_metric)) {
-    x_metric <- setdiff(candidates, y_metric)[1L]
+    x_metric <- free(y_metric)
   }
   if (is.null(y_metric)) {
-    y_metric <- setdiff(candidates, x_metric)[1L]
+    y_metric <- free(x_metric)
   }
   list(x = x_metric, y = y_metric)
+}
+
+# The metric a column of evaluate_pareto_solutions() holds: `obj_auc` is
+# the objective `auc` scored on the same predictions as the `auc` column,
+# and `obj_num_features` is `n_features`.
+.plot_metric_key <- function(columns) {
+  if (!is.character(columns)) {
+    return(columns)
+  }
+  sub("^n_features$", "num_features", sub("^obj_", "", columns))
 }
 
 #' Animate Pareto Front Evolution Alongside Feature Inclusion
@@ -246,6 +263,10 @@ plot_pareto_evolution <- function(optimization_result,
 #'   columns; a cohort-aware objective cannot be scored on a single cohort
 #'   and is passed over). When objectives are not re-scored
 #'   (`objectives = NA`) the default is `"auc"` against `"n_features"`.
+#'   When one axis is given, or the search had a single scorable objective,
+#'   the other axis is the first of those objectives, then `"auc"`, then
+#'   `"n_features"`, that shows a different metric (`"auc"` and `"obj_auc"`
+#'   are the same metric, as are `"n_features"` and `"obj_num_features"`).
 #'   `"sensitivity"` and `"specificity"` are taken at a cut-off of 0.5.
 #' @param color_by Column name to map to point colour (e.g. `"n_features"`,
 #'   `"auc"`, an `obj_` column), or `NULL` to disable. Default
@@ -322,13 +343,14 @@ plot_pareto_front <- function(optimization_result,
 
   # By default the axes are the first two objectives of the search that
   # could be scored on these data (a cohort-aware objective cannot be on a
-  # single cohort), and a default axis never repeats the one the caller
-  # chose.
+  # single cohort), and a default axis never repeats the metric on the other
+  # axis, under either of its column names.
   obj_cols <- grep("^obj_", names(plot_df), value = TRUE)
   scored <- vapply(obj_cols, function(col) any(is.finite(plot_df[[col]])),
                    logical(1))
   axes <- .resolve_plot_axes(x_metric, y_metric,
-                             c(obj_cols[scored], "auc", "n_features"))
+                             c(obj_cols[scored], "auc", "n_features"),
+                             key = .plot_metric_key)
   x_metric <- axes$x
   y_metric <- axes$y
   if (!is.character(x_metric) || length(x_metric) != 1L ||
@@ -373,7 +395,7 @@ plot_pareto_front <- function(optimization_result,
   }
 
   bounded <- c("sensitivity", "specificity", "auc")
-  if (x_metric %in% bounded && y_metric %in% bounded) {
+  if (all(.plot_metric_key(c(x_metric, y_metric)) %in% bounded)) {
     p <- p + ggplot2::coord_cartesian(xlim = c(0, 1), ylim = c(0, 1))
   }
 

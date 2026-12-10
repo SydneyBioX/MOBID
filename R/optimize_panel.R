@@ -141,8 +141,8 @@
 #'   `popSize = 504`, `maxiter = 700` (more than 250 features); with the
 #'   default regularised cross-validated fitness each candidate costs on the
 #'   order of 0.1 s, so the larger defaults run for hours. Start with a small
-#'   budget, or cap the run with `max_evaluations`. `parallel = TRUE` is not
-#'   recommended as it is slower than sequential execution due to overhead.
+#'   budget, or cap the run with `max_evaluations`. `parallel` is not
+#'   accepted: panels are scored and cached in the calling process.
 #' @param assay For `SummarizedExperiment` inputs, assay name or index to use.
 #' @param seed `NULL` (default) or a single integer. With `NULL` the data
 #'   split, the resampling folds and the search draw from the current random
@@ -195,10 +195,11 @@
 #'   Adds modest overhead (one matrix copy per generation) and is intended for
 #'   diagnostic / visualization use, e.g. plotting how the Pareto front
 #'   evolves over `maxiter`.
-#' @param max_evaluations `NULL` (default, no limit) or a positive whole
-#'   number: the largest number of distinct panels the search may fit and
-#'   score. Fitting panels is what takes the time, and the engine asks for
-#'   the same panel many times, so this is the unit to budget in. Once the
+#' @param max_evaluations `NULL` or `Inf` (no limit, the default) or a
+#'   positive whole number: the largest number of distinct panels the search
+#'   may fit and score. Fitting panels is what takes the time, and the engine
+#'   asks for the same panel many times, so this is the unit to budget in.
+#'   Once the
 #'   budget is spent, panels that have not been scored are no longer fitted
 #'   and the search stops at the end of that generation, whatever
 #'   `nsga_control$maxiter` says. The front is then taken from the panels
@@ -227,7 +228,9 @@
 #' retrieve it with [heldout_data()].
 #' @return An `OptimizationResult` containing the Pareto front: the feasible
 #'   panels that no other panel scored during the search dominates, numbered
-#'   by panel size. Use [summarize_solutions()] to inspect them and
+#'   by panel size. Panels with identical objective values do not dominate
+#'   one another, so all of them are kept. Use [summarize_solutions()] to
+#'   inspect them and
 #'   [fit_panel()] to fit a model on one of them. [evaluated_panels()]
 #'   returns every panel the search scored, including those that are not on
 #'   the front.
@@ -239,9 +242,9 @@
 #'   (how many were completed) and `stopped_by` (`"maxiter"` or
 #'   `"max_evaluations"`). Time is
 #'   driven by `distinct_panels`, so `seconds_scoring / distinct_panels` from
-#'   a short run tells you what a larger budget will cost. When the first
-#'   generation shows that the search will take more than about a minute, a
-#'   message gives the projected run time.
+#'   a short run tells you what a larger budget will cost. When the time
+#'   taken by the first generation projects a minute or more for the
+#'   remaining ones, a message gives the projected run time.
 #' @export
 #' @seealso [fit_panel()], [summarize_solutions()], [evaluate_panel()],
 #'   [select_de_features()] and the other `select_*_features()` functions for
@@ -320,10 +323,18 @@ optimize_panel <- function(x, y,
   n_val_splits <- opts$n_val_splits
   heldout_ratio <- opts$heldout_ratio
   max_evaluations <- .validate_max_evaluations(max_evaluations)
-  if (!is.list(objectives) || length(objectives) < 2L) {
+  if (!is.list(objectives)) {
     stop(
-      "`objectives` must name at least two objectives; add `num_features` ",
-      "to trade the metric against panel size.",
+      "`objectives` must be a list of objective descriptors, as returned by ",
+      "define_objectives().",
+      call. = FALSE
+    )
+  }
+  if (length(objectives) < 2L) {
+    stop(
+      "`objectives` must name at least two objectives; add a second ",
+      "objective, for example `num_features` to trade the metric against ",
+      "panel size.",
       call. = FALSE
     )
   }
@@ -525,7 +536,7 @@ optimize_panel <- function(x, y,
     )
   }
 
-  .validate_nsga_control(nsga_control, algorithm)
+  nsga_control <- .validate_nsga_control(nsga_control, algorithm)
   if (decision_dim > 250L && is.null(nsga_control$maxiter)) {
     default_budget <- .get_adaptive_nsga_defaults(decision_dim, algorithm)
     warning(

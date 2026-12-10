@@ -34,8 +34,9 @@ opt <- optimize_panel(
     nsga_control = list(popSize = 12, maxiter = 3), seed = 1
 )
 
-# The features to measure ...
-get_solution_base_features(opt, 1)
+# The largest panel on the front: the features to measure ...
+largest <- n_solutions(opt)
+get_solution_base_features(opt, largest)
 # ... and the pairwise differences the model is fitted on
-get_solution_features(opt, 1)
+get_solution_features(opt, largest)
 }

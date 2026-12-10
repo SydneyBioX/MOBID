@@ -234,24 +234,39 @@ NULL
 #'
 #' rmoo passes unknown arguments on to the fitness function, where they are
 #' silently swallowed, so a misspelt `popsize` would be ignored. This check
-#' rejects names rmoo does not know and arguments [optimize_panel()] sets
-#' itself.
+#' rejects names rmoo does not know, arguments [optimize_panel()] sets
+#' itself, and `parallel`, which cannot work with a cache kept in the calling
+#' process.
 #'
 #' @param nsga_control User-supplied list.
 #' @param algorithm `"NSGA-II"` or `"NSGA-III"`.
-#' @return `nsga_control`, invisibly.
+#' @return `nsga_control` without a `parallel = FALSE` entry.
 #' @noRd
 .validate_nsga_control <- function(nsga_control, algorithm) {
   if (!length(nsga_control)) {
-    return(invisible(nsga_control))
+    return(nsga_control)
   }
   if (!is.list(nsga_control) || is.null(names(nsga_control)) ||
       any(!nzchar(names(nsga_control)))) {
     stop("`nsga_control` must be a named list.", call. = FALSE)
   }
+  # rmoo's `parallel` scores the population in worker processes. The cache
+  # that holds every scored panel, and with it the front, the archive and
+  # the evaluation budget, lives in this process and would stay empty.
+  parallel <- nsga_control[["parallel"]]
+  if (!is.null(parallel) && !isFALSE(parallel)) {
+    stop(
+      "`nsga_control$parallel` is not supported: panels are scored and ",
+      "cached in the calling process, which is where the front, the ",
+      "archive and `max_evaluations` are kept.",
+      call. = FALSE
+    )
+  }
+  nsga_control[["parallel"]] <- NULL
   rmoo_fun <- if (algorithm == "NSGA-II") rmoo::nsga2 else rmoo::nsga3
   reserved <- c("type", "fitness", "nObj", "lower", "upper", "nBits",
-                "monitor", "summary", "suggestions", "names", "seed", "...")
+                "monitor", "summary", "suggestions", "names", "seed",
+                "parallel", "...")
   allowed <- setdiff(names(formals(rmoo_fun)), reserved)
   unknown <- setdiff(names(nsga_control), allowed)
   if (length(unknown)) {
@@ -266,7 +281,7 @@ NULL
     .validate_positive_integer(nsga_control[[arg]],
                                paste0("nsga_control$", arg))
   }
-  invisible(nsga_control)
+  nsga_control
 }
 
 #' Format a Duration for Messages

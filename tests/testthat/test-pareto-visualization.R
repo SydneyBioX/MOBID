@@ -229,5 +229,34 @@ test_that("plot_pareto_front plots the objectives of the search by default", {
                       x_metric = "no_such_metric", verbose = FALSE),
     "not available in the evaluated Pareto data"
   )
+
+  # `auc` and `obj_auc` are the same metric under two column names, and a
+  # default axis does not pair them
+  twin <- plot_pareto_front(opt, sim$x_list[2:3], sim$y_list[2:3],
+                            x_metric = "auc", verbose = FALSE)
+  expect_identical(axis(twin, "x"), "auc")
+  expect_identical(axis(twin, "y"), "obj_min_cohort_auc")
+  expect_equal(twin$data$auc, twin$data$obj_auc)
+  sized <- plot_pareto_front(opt, sim$x_list[2:3], sim$y_list[2:3],
+                             y_metric = "n_features", verbose = FALSE)
+  expect_identical(axis(sized, "x"), "obj_auc")
+  expect_equal(sized$data$n_features, sized$data$obj_num_features)
+  # One objective re-scored: the other axis is the panel size, not the AUC
+  # a second time
+  lone <- plot_pareto_front(opt, sim$x_list[2:3], sim$y_list[2:3],
+                            objectives = define_objectives("auc"),
+                            verbose = FALSE)
+  expect_identical(axis(lone, "x"), "obj_auc")
+  expect_identical(axis(lone, "y"), "n_features")
+
+  # Two metrics bounded by 0 and 1 are drawn on the unit square, under
+  # either column name
+  expect_identical(classic$coordinates$limits$x, c(0, 1))
+  searched <- plot_pareto_front(opt, sim$x_list[2:3], sim$y_list[2:3],
+                                x_metric = "obj_auc", y_metric = "sensitivity",
+                                verbose = FALSE)
+  expect_identical(searched$coordinates$limits$x, c(0, 1))
+  expect_identical(searched$coordinates$limits$y, c(0, 1))
+  expect_null(single$coordinates$limits$x)
 })
 

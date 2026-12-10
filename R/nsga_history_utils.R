@@ -49,7 +49,7 @@ NULL
     # was spent, carries the penalty on every objective. That is a device
     # for the engine and not a value of the metric, so it is recorded as
     # missing.
-    penalised <- rowSums(fit >= .FITNESS_PENALTY, na.rm = TRUE) > 0L
+    penalised <- rowSums(fit == .FITNESS_PENALTY, na.rm = TRUE) == ncol(fit)
     for (j in seq_along(objective_directions)) {
       if (objective_directions[j] == "maximize") fit[, j] <- -fit[, j]
     }

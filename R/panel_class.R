@@ -130,7 +130,8 @@ setValidity("OptimizationResult", function(object) {
   }
   archive <- object@archive
   if (nrow(archive)) {
-    absent <- setdiff(c("base_features", "n_features"), names(archive))
+    absent <- setdiff(c("evaluation", "base_features", "n_features",
+                        "feasible", "solution_id"), names(archive))
     if (length(absent)) {
       problems <- c(problems, paste0("`archive` lacks the column(s) ",
                                      paste(absent, collapse = ", ")))
@@ -224,10 +225,11 @@ setMethod(
 #'     nsga_control = list(popSize = 12, maxiter = 3), seed = 1
 #' )
 #'
-#' # The features to measure ...
-#' get_solution_base_features(opt, 1)
+#' # The largest panel on the front: the features to measure ...
+#' largest <- n_solutions(opt)
+#' get_solution_base_features(opt, largest)
 #' # ... and the pairwise differences the model is fitted on
-#' get_solution_features(opt, 1)
+#' get_solution_features(opt, largest)
 setGeneric("get_solution_features", function(object, solution_id)
   standardGeneric("get_solution_features"))
 
@@ -264,10 +266,11 @@ setMethod(
 #'     nsga_control = list(popSize = 12, maxiter = 3), seed = 1
 #' )
 #'
-#' # The features to measure ...
-#' get_solution_base_features(opt, 1)
+#' # The largest panel on the front: the features to measure ...
+#' largest <- n_solutions(opt)
+#' get_solution_base_features(opt, largest)
 #' # ... and the pairwise differences the model is fitted on
-#' get_solution_features(opt, 1)
+#' get_solution_features(opt, largest)
 setGeneric("get_solution_base_features", function(object, solution_id)
   standardGeneric("get_solution_base_features"))
 
@@ -295,7 +298,8 @@ setMethod(
 #' @return A data frame with one row per individual per generation. Columns:
 #'   `generation` (integer), `individual` (row in the population),
 #'   `rank` (integer NSGA rank; 1 is the non-dominated set of that
-#'   generation's population), `is_pareto` (logical, `rank == 1`),
+#'   generation's population), `is_pareto` (logical: `rank == 1` and
+#'   feasible),
 #'   one column per objective with values in the user-facing direction (i.e.
 #'   maximize objectives are reported on their original scale, not the
 #'   negated minimization form rmoo uses internally), `n_features` (panel
@@ -429,6 +433,13 @@ setMethod(
     }
     if (!nrow(archive)) {
       return(archive)
+    }
+    absent <- setdiff(c("evaluation", "n_features", "feasible"),
+                      names(archive))
+    if (length(absent)) {
+      stop("The archive of this result lacks the column(s) ",
+           paste(absent, collapse = ", "), ", which `within` needs.",
+           call. = FALSE)
     }
     directions <- object@control$objective_directions
     candidates <- setdiff(names(directions), "num_features")
@@ -618,7 +629,7 @@ setMethod(
 #'     max_features = 4, regularized = FALSE, algorithm = "NSGA-II",
 #'     nsga_control = list(popSize = 12, maxiter = 3), seed = 1
 #' )
-#' panel <- fit_panel(opt, solution_id = 1)
+#' panel <- fit_panel(opt, solution_id = n_solutions(opt))
 #'
 #' # Model terms (pairwise differences) and the features they are built from
 #' panel_features(panel)

@@ -32,16 +32,16 @@ distributed from GitHub, and several of the changes below alter results.
   `solution_id`. The panels are stored in the new `archive` slot of
   `OptimizationResult`. With `within`, it returns the panels whose value is
   within a tolerance of the best panel of the same size: with the sample
-  sizes of omics studies these differ from the best one by less than the
-  sampling error of the metric, so the choice between them can be made on
-  other grounds. `fit_panel(result, features = ...)` fits any of them.
+  sizes of omics studies a tolerance of a few hundredths is of the order of
+  the sampling error of the metric, so the choice between them can be made
+  on other grounds. `fit_panel(result, features = ...)` fits any of them.
 * `optimize_panel()` gains `max_evaluations`, the largest number of
   distinct panels the search may fit. When it is reached the search stops
   at the end of the generation and returns the front of the panels scored
   up to that point.
-* A search that would take more than a minute says so after its first
-  generation, with the time the remaining budget would take at the speed
-  measured so far.
+* When the time taken by the first generation projects a minute or more
+  for the remaining ones, the search says so, with the time the remaining
+  budget would take at the speed measured so far.
 * `control_parameters(result)$search_stats` records the fitness calls, the
   distinct panels scored, the time a search took, the generations completed
   and whether `maxiter` or `max_evaluations` ended it. `show()` reports the
@@ -79,7 +79,8 @@ distributed from GitHub, and several of the changes below alter results.
   the previous behaviour. `plot_pareto_evolution()` and
   `plot_pareto_front()` plot the first two objectives of the search unless
   `x_metric` and `y_metric` are given; they used to plot sensitivity
-  against specificity.
+  against specificity. When one axis is given, the other is the first
+  objective that shows a different metric.
 * The front returned by `optimize_panel()` is the set of feasible panels
   that no other panel scored during the search dominates. It used to be the
   non-dominated part of the population the engine ended with. That
@@ -160,6 +161,11 @@ distributed from GitHub, and several of the changes below alter results.
 * The `"reference_norm"` feature transform, which could not be used in a
   search. To normalise to a fixed reference feature, subtract it from the
   log-scale data and use `feature_transform = "none"`.
+* `nsga_control$parallel`. Panels are scored and cached in the calling
+  process, which is where the front, the archive of scored panels and
+  `max_evaluations` are kept, so a population scored in worker processes
+  would leave nothing to build the front from. `optimize_panel()` now
+  stops with an error when it is set.
 
 ## Bug fixes
 

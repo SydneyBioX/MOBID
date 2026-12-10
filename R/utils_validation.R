@@ -162,7 +162,8 @@ ensure_binary_response <- function(y, positive = NULL, negative = NULL) {
   if (!scalar || max_evaluations < 1 ||
       max_evaluations != floor(max_evaluations) ||
       max_evaluations > .Machine$integer.max) {
-    stop("`max_evaluations` must be NULL or a positive whole number.",
+    stop("`max_evaluations` must be NULL or Inf (no limit), or a positive ",
+         "whole number no larger than ", .Machine$integer.max, ".",
          call. = FALSE)
   }
   as.integer(max_evaluations)

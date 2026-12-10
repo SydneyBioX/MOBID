@@ -438,8 +438,9 @@ The result also records what the search cost. Time is spent on fitting
 and scoring panels the search has not seen before, so the number of
 distinct panels is the unit to budget in: a short run gives the cost of
 one panel, and with it an estimate for a larger `nsga_control` or a
-value for `max_evaluations`. A search that would take more than a minute
-prints its own projection after the first generation.
+value for `max_evaluations`. When the time taken by the first generation
+projects a minute or more for the remaining ones, the search prints that
+projection itself.
 
 ```{r search-stats}
 stats <- control_parameters(result)$search_stats

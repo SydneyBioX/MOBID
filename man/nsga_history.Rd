@@ -16,7 +16,8 @@ nsga_history(object)
 A data frame with one row per individual per generation. Columns:
 \code{generation} (integer), \code{individual} (row in the population),
 \code{rank} (integer NSGA rank; 1 is the non-dominated set of that
-generation's population), \code{is_pareto} (logical, \code{rank == 1}),
+generation's population), \code{is_pareto} (logical: \code{rank == 1} and
+feasible),
 one column per objective with values in the user-facing direction (i.e.
 maximize objectives are reported on their original scale, not the
 negated minimization form rmoo uses internally), \code{n_features} (panel

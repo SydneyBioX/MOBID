@@ -13,7 +13,8 @@ NULL
 #' Says why none of the final candidates is usable: an objective that
 #' returned a missing or non-finite value, a violated constraint, or a model
 #' that could not be fitted. The three need different remedies, so they are
-#' reported separately.
+#' reported separately. A candidate that is feasible when scored again was
+#' scored differently during the search, which is reported as such.
 #'
 #' @param solutions List of evaluated candidates.
 #' @param objectives Named list of objective specifications.
@@ -36,6 +37,16 @@ NULL
       " returned a missing or non-finite value. An objective receives ",
       "`truth` as a factor with levels \"No\" and \"Yes\" and must return ",
       "one finite number."
+    ))
+  }
+  rescored_feasible <- vapply(solutions[scored], function(sol) {
+    isTRUE(sol$feasible)
+  }, logical(1))
+  if (any(rescored_feasible)) {
+    return(paste(
+      "The search recorded no feasible panel, yet a candidate of the final",
+      "population is feasible when it is scored again. An objective must",
+      "return the same value each time it scores the same panel."
     ))
   }
   violated <- unique(unlist(lapply(solutions[scored], function(sol) {
@@ -70,8 +81,10 @@ NULL
   if (isTRUE(budget_spent)) {
     stop(
       "None of the ", n_scored, " panel(s) scored within `max_evaluations` ",
-      "was feasible, so there is no front to return. Raise ",
-      "`max_evaluations` or relax the constraints.",
+      "was feasible (a model could not be fitted, an objective was ",
+      "undefined, or a constraint was violated), so there is no front to ",
+      "return. Check the objectives and constraints, or raise ",
+      "`max_evaluations`.",
       call. = FALSE
     )
   }
@@ -107,7 +120,8 @@ NULL
 #' @param log List of `list(base_features, value)` entries from the cache.
 #' @param objectives Named list of objective specs.
 #' @param objective_directions Named character vector of directions.
-#' @param penalty Objective value that marks an infeasible candidate.
+#' @param penalty Value that an infeasible candidate carries on every
+#'   objective.
 #' @return A data frame with columns `evaluation`, `base_features` (list),
 #'   `n_features`, one column per objective, `feasible` and `solution_id`.
 #'   The feasible panels that no other evaluated panel dominates are numbered
@@ -126,7 +140,9 @@ NULL
   } else {
     matrix(numeric(), nrow = 0L, ncol = length(objective_names))
   }
-  feasible <- rowSums(values >= penalty) == 0L
+  # An infeasible candidate carries the penalty on every objective, and
+  # nothing else does: a large value of one custom metric is a score.
+  feasible <- rowSums(values == penalty) < ncol(values)
   for (j in seq_along(objective_names)) {
     column <- values[, j]
     if (objective_directions[[j]] == "maximize") {

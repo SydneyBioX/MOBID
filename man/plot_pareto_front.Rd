@@ -53,6 +53,10 @@ objectives that can be scored on the evaluation data (the \code{obj_}
 columns; a cohort-aware objective cannot be scored on a single cohort
 and is passed over). When objectives are not re-scored
 (\code{objectives = NA}) the default is \code{"auc"} against \code{"n_features"}.
+When one axis is given, or the search had a single scorable objective,
+the other axis is the first of those objectives, then \code{"auc"}, then
+\code{"n_features"}, that shows a different metric (\code{"auc"} and \code{"obj_auc"}
+are the same metric, as are \code{"n_features"} and \code{"obj_num_features"}).
 \code{"sensitivity"} and \code{"specificity"} are taken at a cut-off of 0.5.}
 
 \item{color_by}{Column name to map to point colour (e.g. \code{"n_features"},

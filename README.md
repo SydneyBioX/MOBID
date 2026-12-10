@@ -232,8 +232,8 @@ adequate for two; select it with `algorithm = "NSGA-II"`.
 
 Usually, yes. The front keeps the best panel scored for each trade-off, and
 with a few dozen samples per class the panels just behind it differ from it
-by less than the sampling error of the metric. `evaluated_panels()` lists
-them:
+by an amount of the order of the sampling error of the metric.
+`evaluated_panels()` lists them:
 
 ```r
 close <- evaluated_panels(result, within = 0.02)
@@ -244,9 +244,9 @@ panel <- fit_panel(result, features = close$base_features[[off_front]])
 **How long will a search take?**
 
 Run time is the number of distinct panels fitted times the cost of one fit,
-which depends on the data. A search that would take more than a minute
-prints a projection after its first generation, and `max_evaluations` sets
-an upper limit:
+which depends on the data. When the time taken by the first generation
+projects a minute or more for the remaining ones, the search prints the
+projected run time, and `max_evaluations` sets an upper limit:
 
 ```r
 result <- optimize_panel(train_x, train_y, feature_pool = pool,

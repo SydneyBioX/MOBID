@@ -1,6 +1,9 @@
 # The front is built from the log of the panels a search scored.
 
 setClass("FakeNsgaResult", representation(population = "matrix", front = "numeric"))
+setClass("FakeEngineState", representation(iter = "numeric", fitness = "matrix",
+                                           population = "matrix",
+                                           front = "numeric"))
 
 # One entry of the fitness cache's log: the panel and its objectives in the
 # minimisation form handed to the engine.
@@ -112,6 +115,53 @@ test_that("a search without a feasible panel has no front", {
   expect_identical(fitted, 2L)
 })
 
+test_that("a large value of a custom objective is a score, not a penalty", {
+  # Only a candidate that carries the penalty on every objective is
+  # infeasible. A cost of 1.2 million is what the metric returned.
+  cost_objectives <- list(auc = list(), cost = list())
+  cost_directions <- c(auc = "maximize", cost = "minimize")
+  log <- list(
+    list(base_features = c("A", "B"), value = c(-0.90, 1.2e6)),
+    list(base_features = "A", value = c(-0.70, .FITNESS_PENALTY)),
+    list(base_features = c("A", "C"), value = c(-0.60, 2e6)),  # dominated
+    list(base_features = "B", value = rep(.FITNESS_PENALTY, 2))
+  )
+  archive <- .build_archive_df(log, cost_objectives, cost_directions)
+  expect_identical(archive$feasible, c(TRUE, TRUE, TRUE, FALSE))
+  expect_equal(archive$cost, c(1.2e6, 1e6, 2e6, NA))
+  expect_equal(archive$auc, c(0.90, 0.70, 0.60, NA))
+  expect_identical(archive$solution_id, c(2L, 1L, NA, NA))
+
+  # A reward below minus one million, on a metric that is maximised
+  reward_directions <- c(auc = "maximize", cost = "maximize")
+  log <- list(
+    list(base_features = "A", value = c(-0.80, 3e6)),
+    list(base_features = "B", value = rep(.FITNESS_PENALTY, 2))
+  )
+  archive <- .build_archive_df(log, cost_objectives, reward_directions)
+  expect_identical(archive$feasible, c(TRUE, FALSE))
+  expect_equal(archive$cost, c(-3e6, NA))
+})
+
+test_that("the history keeps a large objective value and drops the penalty", {
+  buffer <- new.env()
+  buffer$gens <- list()
+  monitor <- .make_history_monitor(
+    buffer, c(auc = "maximize", cost = "minimize"), c("auc", "cost")
+  )
+  monitor(new(
+    "FakeEngineState",
+    iter = 1,
+    fitness = rbind(c(-0.9, 1.2e6), rep(.FITNESS_PENALTY, 2), c(-0.7, 3)),
+    population = matrix(0, nrow = 3, ncol = 2),
+    front = c(1, 1, 1)
+  ))
+  recorded <- buffer$gens[[1]]$fit
+  expect_equal(unname(recorded[1, ]), c(0.9, 1.2e6))
+  expect_true(all(is.na(recorded[2, ])))
+  expect_equal(unname(recorded[3, ]), c(0.7, 3))
+})
+
 test_that("an empty front says what went wrong", {
   objectives <- list(auc = list(), my_metric = list())
   candidate <- function(metrics, constraints = logical(0), scores = 0.5) {
@@ -136,6 +186,13 @@ test_that("an empty front says what went wrong", {
                              scores = NULL))
   expect_match(.explain_empty_front(unfitted, objectives),
                "model could not be fitted")
+
+  # Nothing feasible was recorded, yet a final candidate is feasible when
+  # scored again: the objective does not return the same value twice
+  unstable <- list(candidate(c(auc = 0.8, my_metric = 1)))
+  msg <- .explain_empty_front(unstable, objectives)
+  expect_match(msg, "same value each time")
+  expect_no_match(msg, "constraints")
 })
 
 test_that("a custom objective that returns NaN is named in the error", {

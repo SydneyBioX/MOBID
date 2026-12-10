@@ -119,8 +119,8 @@ names are an error. The defaults grow with the feature pool, from
 \code{popSize = 504}, \code{maxiter = 700} (more than 250 features); with the
 default regularised cross-validated fitness each candidate costs on the
 order of 0.1 s, so the larger defaults run for hours. Start with a small
-budget, or cap the run with \code{max_evaluations}. \code{parallel = TRUE} is not
-recommended as it is slower than sequential execution due to overhead.}
+budget, or cap the run with \code{max_evaluations}. \code{parallel} is not
+accepted: panels are scored and cached in the calling process.}
 
 \item{assay}{For \code{SummarizedExperiment} inputs, assay name or index to use.}
 
@@ -194,10 +194,11 @@ Adds modest overhead (one matrix copy per generation) and is intended for
 diagnostic / visualization use, e.g. plotting how the Pareto front
 evolves over \code{maxiter}.}
 
-\item{max_evaluations}{\code{NULL} (default, no limit) or a positive whole
-number: the largest number of distinct panels the search may fit and
-score. Fitting panels is what takes the time, and the engine asks for
-the same panel many times, so this is the unit to budget in. Once the
+\item{max_evaluations}{\code{NULL} or \code{Inf} (no limit, the default) or a
+positive whole number: the largest number of distinct panels the search
+may fit and score. Fitting panels is what takes the time, and the engine
+asks for the same panel many times, so this is the unit to budget in.
+Once the
 budget is spent, panels that have not been scored are no longer fitted
 and the search stops at the end of that generation, whatever
 \code{nsga_control$maxiter} says. The front is then taken from the panels
@@ -207,7 +208,9 @@ with an error.}
 \value{
 An \code{OptimizationResult} containing the Pareto front: the feasible
 panels that no other panel scored during the search dominates, numbered
-by panel size. Use \code{\link[=summarize_solutions]{summarize_solutions()}} to inspect them and
+by panel size. Panels with identical objective values do not dominate
+one another, so all of them are kept. Use \code{\link[=summarize_solutions]{summarize_solutions()}} to
+inspect them and
 \code{\link[=fit_panel]{fit_panel()}} to fit a model on one of them. \code{\link[=evaluated_panels]{evaluated_panels()}}
 returns every panel the search scored, including those that are not on
 the front.
@@ -219,9 +222,9 @@ panel already seen), \code{seconds_scoring}, \code{seconds_total}, \code{generat
 (how many were completed) and \code{stopped_by} (\code{"maxiter"} or
 \code{"max_evaluations"}). Time is
 driven by \code{distinct_panels}, so \code{seconds_scoring / distinct_panels} from
-a short run tells you what a larger budget will cost. When the first
-generation shows that the search will take more than about a minute, a
-message gives the projected run time.
+a short run tells you what a larger budget will cost. When the time
+taken by the first generation projects a minute or more for the
+remaining ones, a message gives the projected run time.
 }
 \description{
 Wrapper around \code{\link[rmoo:nsga3]{rmoo::nsga3()}} (or \code{\link[rmoo:nsga2]{rmoo::nsga2()}}) that composes registered

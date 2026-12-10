@@ -135,12 +135,35 @@ test_that("a default axis never repeats the axis that was chosen", {
   expect_identical(.resolve_plot_axes(NULL, NULL, "auc"),
                    list(x = "auc", y = NA_character_))
 
+  # Two columns that hold the same metric are not paired either
+  columns <- c("obj_auc", "obj_num_features", "auc", "n_features")
+  twin <- function(...) .resolve_plot_axes(..., key = .plot_metric_key)
+  expect_identical(twin("auc", NULL, columns),
+                   list(x = "auc", y = "obj_num_features"))
+  expect_identical(twin(NULL, "n_features", columns),
+                   list(x = "obj_auc", y = "n_features"))
+  expect_identical(twin(NULL, NULL, c("obj_auc", "auc", "n_features")),
+                   list(x = "obj_auc", y = "n_features"))
+  expect_identical(twin(NULL, NULL, columns),
+                   list(x = "obj_auc", y = "obj_num_features"))
+  expect_identical(.plot_metric_key(columns),
+                   c("auc", "num_features", "auc", "num_features"))
+})
+
+test_that("an animation with one axis given shows the other objective", {
   skip_if_not_installed("ggplot2")
   skip_if_not_installed("patchwork")
   skip_if_not_installed("magick")
   res <- make_evo_result(make_history())
-  # Only one axis given: the other one is the other objective
-  anim <- plot_pareto_evolution(res, y_metric = "sensitivity",
-                                width = 320, height = 200, fps = 2)
-  expect_s3_class(anim, "magick-image")
+  first_frame <- function(...) {
+    anim <- plot_pareto_evolution(res, ..., width = 320, height = 200, fps = 2)
+    as.integer(magick::image_data(anim[1], channels = "rgb"))
+  }
+  one_given <- first_frame(y_metric = "sensitivity")
+  expect_identical(
+    one_given, first_frame(x_metric = "specificity", y_metric = "sensitivity")
+  )
+  expect_false(identical(
+    one_given, first_frame(x_metric = "sensitivity", y_metric = "sensitivity")
+  ))
 })

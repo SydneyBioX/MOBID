@@ -32,7 +32,7 @@ opt <- optimize_panel(
     max_features = 4, regularized = FALSE, algorithm = "NSGA-II",
     nsga_control = list(popSize = 12, maxiter = 3), seed = 1
 )
-panel <- fit_panel(opt, solution_id = 1)
+panel <- fit_panel(opt, solution_id = n_solutions(opt))
 
 # Model terms (pairwise differences) and the features they are built from
 panel_features(panel)

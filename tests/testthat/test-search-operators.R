@@ -247,6 +247,32 @@ test_that("nsga_control is validated", {
   )
 })
 
+test_that("a search cannot be sent to worker processes", {
+  # The panels are scored and cached in the calling process; a population
+  # scored by workers would leave no scored panel to build the front from.
+  sim <- simulate_expression_data(p = 12, n = 30, k = 2, seed = 2)
+  for (value in list(TRUE, 2L, "snow")) {
+    expect_error(
+      .fast_optimize(sim, max_features = 3,
+                     nsga_control = list(popSize = 10, maxiter = 2,
+                                         parallel = value)),
+      "`nsga_control$parallel` is not supported", fixed = TRUE
+    )
+  }
+  expect_error(.validate_nsga_control(list(parallel = TRUE), "NSGA-III"),
+               "not supported")
+  # Saying that the search is sequential is not an error
+  expect_identical(
+    .validate_nsga_control(list(popSize = 10, parallel = FALSE), "NSGA-II"),
+    list(popSize = 10)
+  )
+  sequential <- .fast_optimize(sim, max_features = 3,
+                               nsga_control = list(popSize = 10, maxiter = 2,
+                                                   parallel = FALSE))
+  expect_s4_class(sequential, "OptimizationResult")
+  expect_null(control_parameters(sequential)$nsga2$parallel)
+})
+
 test_that("the feature pool is checked before the search starts", {
   sim <- simulate_expression_data(p = 600, n = 20, k = 2, seed = 2)
   expect_error(

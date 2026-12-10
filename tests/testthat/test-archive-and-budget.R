@@ -273,6 +273,13 @@ test_that("a result without an archive gives an empty data frame", {
     OptimizationResult(archive = data.frame(evaluation = 1L)),
     "`archive` lacks the column"
   )
+  # `within` names the column it cannot do without, should an archive have
+  # been edited by hand
+  edited <- empty
+  edited@archive <- data.frame(evaluation = 1:2, n_features = 2L, auc = 0.8)
+  edited@control <- list(objective_directions = c(auc = "maximize"))
+  expect_error(evaluated_panels(edited, within = 0.02),
+               "lacks the column(s) feasible", fixed = TRUE)
 })
 
 test_that("max_evaluations bounds the number of panels fitted", {
@@ -336,6 +343,23 @@ test_that("a budget stop keeps the recorded history consistent", {
   expect_true(all(abs(recorded[!is.na(recorded)]) < 1000))
 })
 
+test_that("a budget smaller than the population leaves the rest unscored", {
+  # The first generation asks for more panels than the budget allows. The
+  # ones that were refused stay in the recorded population without values.
+  sim <- simulate_expression_data(p = 20, n = 30, k = 2, seed = 33)
+  result <- budget_search(sim, maxiter = 30, max_evaluations = 5,
+                          record_history = TRUE)
+  stats <- control_parameters(result)$search_stats
+  expect_identical(stats$distinct_panels, 5L)
+  expect_identical(stats$stopped_by, "max_evaluations")
+  history <- nsga_history(result)
+  expect_true(anyNA(history$auc))
+  expect_false(any(history$is_pareto[is.na(history$auc)]))
+  recorded <- as.matrix(history[, c("auc", "num_features")])
+  expect_true(all(abs(recorded[!is.na(recorded)]) < 1000))
+  expect_identical(nrow(evaluated_panels(result)), 5L)
+})
+
 test_that("an infeasible individual has no objective values in the history", {
   sim <- simulate_expression_data(p = 20, n = 30, k = 2, seed = 32)
   result <- suppressWarnings(budget_search(
@@ -390,7 +414,7 @@ test_that("max_evaluations is validated", {
   expect_error(budget_search(sim, max_evaluations = -Inf),
                "positive whole number")
   expect_error(budget_search(sim, max_evaluations = 1e10),
-               "positive whole number")
+               "no larger than 2147483647")
   expect_null(.validate_max_evaluations(NULL))
   expect_null(.validate_max_evaluations(Inf))
   expect_identical(.validate_max_evaluations(200), 200L)
@@ -407,6 +431,10 @@ test_that("a search needs at least two objectives", {
   expect_error(
     budget_search(sim, objectives = define_objectives("auc")),
     "at least two objectives"
+  )
+  expect_error(
+    budget_search(sim, objectives = c("auc", "num_features")),
+    "must be a list of objective descriptors"
   )
 })
 

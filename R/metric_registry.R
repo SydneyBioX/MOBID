@@ -115,6 +115,11 @@ NULL
 #'   are passed by name: a function with `...` receives all of them, one
 #'   without `...` only those it declares. It must return one finite number;
 #'   a candidate for which it returns `NA` or `NaN` is treated as infeasible.
+#'   The search gives an infeasible candidate the value one million on every
+#'   objective, so keep a metric that is minimised well below one million
+#'   and one that is maximised well above minus one million (rescale it if
+#'   need be): a panel scoring beyond that would rank behind the panels
+#'   that could not be scored.
 #' @param direction Either `"maximize"` or `"minimize"`.
 #' @param label Human-readable name.
 #' @param cutoff_dependent Logical; if `TRUE`, the metric depends on a probability
