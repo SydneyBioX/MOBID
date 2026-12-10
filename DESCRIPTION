@@ -4,7 +4,8 @@ Title: Multi-Objective Biomarker Identification and Discovery
 Version: 0.99.0
 Authors@R: c(
     person(given = "Harry", family = "Robertson", role = c("aut", "cre"),
-           email = "harry.robertson@sydney.edu.au")
+           email = "harry.robertson@sydney.edu.au"),
+    person(given = "Kevin", family = "Wang", role = "ctb")
   )
 Description: Constructs and evaluates compact biomarker panels from
     high-dimensional omics data in which features far outnumber samples. Panels

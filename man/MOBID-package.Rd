@@ -49,5 +49,10 @@ Useful links:
 \author{
 \strong{Maintainer}: Harry Robertson \email{harry.robertson@sydney.edu.au}
 
+Other contributors:
+\itemize{
+  \item Kevin Wang [contributor]
+}
+
 }
 \keyword{internal}
