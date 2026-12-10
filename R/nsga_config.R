@@ -269,6 +269,105 @@ NULL
   invisible(nsga_control)
 }
 
+#' Format a Duration for Messages
+#'
+#' @param seconds Non-negative number of seconds.
+#' @return A string such as `"45 s"`, `"12 min"` or `"2.5 h"`.
+#' @noRd
+.format_duration <- function(seconds) {
+  if (seconds < 90) {
+    sprintf("%.0f s", seconds)
+  } else if (seconds < 5400) {
+    sprintf("%.0f min", seconds / 60)
+  } else {
+    sprintf("%.1f h", seconds / 3600)
+  }
+}
+
+#' Condition Signalled When the Evaluation Budget Is Spent
+#'
+#' Carries the engine's state at the end of the generation in which the
+#' budget ran out; `.run_nsga()` catches it and returns that state, which is
+#' what rmoo would have returned had `maxiter` been that generation.
+#'
+#' @param object The rmoo object handed to the monitor.
+#' @return A condition of class `mobid_budget_reached`.
+#' @noRd
+.budget_reached <- function(object) {
+  structure(
+    class = c("mobid_budget_reached", "condition"),
+    list(message = "evaluation budget reached", call = NULL, object = object)
+  )
+}
+
+#' Per-Generation Monitor of a Search
+#'
+#' rmoo calls the monitor once at the end of every generation. This one
+#' records how far the search got, optionally forwards to the history
+#' monitor, announces a long run after the first generation, and stops the
+#' search once the evaluation budget is spent.
+#'
+#' The projection uses what the first generation showed: the time one
+#' distinct panel takes and the share of fitness calls that needed a fit. It
+#' is an upper estimate, because that share falls as the population
+#' converges.
+#'
+#' @param cache Fitness cache from `.new_fitness_cache()`, which holds the
+#'   call and fit counters and the budget.
+#' @param state Environment in which `generations` and `stopped_early` are
+#'   recorded.
+#' @param pop_size,maxiter Population size and number of generations.
+#' @param history_monitor Optional function with the monitor signature.
+#' @param announce_after Projected run time in seconds above which a message
+#'   is shown.
+#' @return A function with rmoo's monitor signature.
+#' @noRd
+.make_search_monitor <- function(cache, state, pop_size, maxiter,
+                                 history_monitor = NULL,
+                                 announce_after = 60) {
+  force(cache)
+  force(state)
+  function(object, ...) {
+    if (is.function(history_monitor)) {
+      history_monitor(object, ...)
+    }
+    iter <- as.integer(object@iter)
+    state$generations <- iter
+
+    if (iter == 1L && cache$fits > 0L && cache$calls > 0L) {
+      per_fit <- cache$fit_seconds / cache$fits
+      remaining_calls <- pop_size * (maxiter - 1L)
+      projected_fits <- remaining_calls * cache$fits / cache$calls
+      if (is.finite(cache$budget)) {
+        projected_fits <- min(projected_fits,
+                              max(cache$budget - cache$fits, 0))
+      }
+      projected <- projected_fits * per_fit
+      if (projected >= announce_after) {
+        message(
+          "The search has scored ", cache$fits, " distinct panels (",
+          sprintf("%.2f", per_fit), " s each). ",
+          if (is.finite(cache$budget)) {
+            paste0("The rest of the budget of ", cache$budget, " panels")
+          } else {
+            paste0("The remaining ", maxiter - 1L, " generations")
+          },
+          " would take up to about ", .format_duration(projected),
+          "; usually less, because a panel that has been scored is not ",
+          "fitted again. Set `max_evaluations`, or lower ",
+          "`nsga_control$maxiter`, to bound the run."
+        )
+      }
+    }
+
+    if (.budget_spent(cache) && iter < maxiter) {
+      state$stopped_early <- TRUE
+      stop(.budget_reached(object))
+    }
+    invisible(NULL)
+  }
+}
+
 #' Assemble NSGA Parameters and Run the Search
 #'
 #' Shared back half of every `fitness_mode` of [optimize_panel()]: builds the
@@ -281,11 +380,13 @@ NULL
 #' @param n_objectives Number of objectives.
 #' @param decision_dim Length of the decision vector.
 #' @param nsga_args Resolved NSGA control parameters (popSize, maxiter, ...).
-#' @param monitor Monitor function or `FALSE`.
+#' @param monitor Monitor function or `FALSE`. A monitor may end the search
+#'   early by signalling `.budget_reached()`.
 #' @param min_features,max_features Panel size bounds for the sparse
 #'   suggestions.
 #' @param mutation Mutation operator from `.make_panel_mutation()`.
-#' @return The raw rmoo result object.
+#' @return The raw rmoo result object: the state after the last generation
+#'   that was run.
 #' @noRd
 .run_nsga <- function(algorithm, fitness, n_objectives, decision_dim,
                       nsga_args, monitor, min_features, max_features,
@@ -339,9 +440,14 @@ NULL
     )
   }
 
-  if (algorithm == "NSGA-II") {
-    do.call(rmoo::nsga2, nsga_params)
-  } else {
-    do.call(rmoo::nsga3, nsga_params)
-  }
+  # The monitor ends a search whose evaluation budget is spent by signalling
+  # a condition that carries the engine's state at that point.
+  tryCatch(
+    if (algorithm == "NSGA-II") {
+      do.call(rmoo::nsga2, nsga_params)
+    } else {
+      do.call(rmoo::nsga3, nsga_params)
+    },
+    mobid_budget_reached = function(cond) cond$object
+  )
 }

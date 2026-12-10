@@ -74,15 +74,19 @@
 #'   For `SummarizedExperiment` inputs `y` may instead be the name of a
 #'   column of `colData(x)`, which is then looked up in every cohort.
 #' @param objectives Named list of objective descriptors as returned by
-#'   [define_objectives()]. The default trades sensitivity against
-#'   specificity, both taken at a predicted probability of 0.5, and against
-#'   panel size. That cut-off suits classes of similar size. When one class
-#'   is much rarer than the other, most candidates assign nearly every sample
-#'   to the larger class at 0.5 and the front fills with panels of high
-#'   specificity and almost no sensitivity; use cut-off-free objectives such
-#'   as `define_objectives(c("auc", "num_features"))` and set the operating
-#'   point afterwards with [calibrate_panel()], or pass
-#'   `cutoff_strategy = "prevalence"` to [define_objectives()].
+#'   [define_objectives()]. The default trades discrimination (`auc`)
+#'   against panel size (`num_features`). Neither depends on a
+#'   classification cut-off, so the search ranks panels by how well they
+#'   separate the classes and the operating point is chosen afterwards, on
+#'   samples kept out of the search, with [calibrate_panel()]. Objectives
+#'   that do depend on a cut-off, such as `sensitivity` and `specificity`,
+#'   are taken at a predicted probability of 0.5 unless
+#'   [define_objectives()] is told otherwise. That suits classes of similar
+#'   size; when one class is much rarer than the other, most candidates
+#'   assign nearly every sample to the larger class at 0.5 and the front
+#'   fills with panels of high specificity and almost no sensitivity, so
+#'   pass `cutoff_strategy = "prevalence"` to [define_objectives()] or keep
+#'   to cut-off-free objectives. See [metric_registry()] for all metrics.
 #' @param max_features Maximum number of biomarkers permitted in a panel. The
 #'   smallest panel has 3 features when `regularized = TRUE` is combined with a
 #'   pairwise transform (fewer features give fewer than two model columns), 2
@@ -137,8 +141,8 @@
 #'   `popSize = 504`, `maxiter = 700` (more than 250 features); with the
 #'   default regularised cross-validated fitness each candidate costs on the
 #'   order of 0.1 s, so the larger defaults run for hours. Start with a small
-#'   budget. `parallel = TRUE` is not recommended as it is slower than
-#'   sequential execution due to overhead.
+#'   budget, or cap the run with `max_evaluations`. `parallel = TRUE` is not
+#'   recommended as it is slower than sequential execution due to overhead.
 #' @param assay For `SummarizedExperiment` inputs, assay name or index to use.
 #' @param seed `NULL` (default) or a single integer. With `NULL` the data
 #'   split, the resampling folds and the search draw from the current random
@@ -191,6 +195,13 @@
 #'   Adds modest overhead (one matrix copy per generation) and is intended for
 #'   diagnostic / visualization use, e.g. plotting how the Pareto front
 #'   evolves over `maxiter`.
+#' @param max_evaluations `NULL` (default) or a positive integer: the largest
+#'   number of distinct panels the search may fit and score. Fitting panels
+#'   is what takes the time, and the engine asks for the same panel many
+#'   times, so this is the unit to budget in. Once the budget is spent,
+#'   panels that have not been scored are no longer fitted and the search
+#'   stops at the end of that generation, whatever `nsga_control$maxiter`
+#'   says. The front is then taken from the panels scored up to that point.
 #' @param selection_threshold How a weight vector is decoded into a panel.
 #'   `"adaptive"` (default) sorts the weights and cuts at the largest drop
 #'   between consecutive weights, keeping the features above it (at least the
@@ -214,13 +225,19 @@
 #' retrieve it with [heldout_data()].
 #' @return An `OptimizationResult` containing the Pareto-optimal solutions.
 #'   Use [summarize_solutions()] to inspect solutions and [fit_panel()] to
-#'   fit a model on a selected solution. `control_parameters(result)$search_stats`
+#'   fit a model on a selected solution. [evaluated_panels()] returns every
+#'   panel the search scored, including those that are not on the front.
+#'   `control_parameters(result)$search_stats`
 #'   records what the search cost: `fitness_calls` (how often the engine asked
 #'   for a candidate's objectives), `distinct_panels` (how many of those
 #'   requests needed a panel to be fitted and scored; the others repeated a
-#'   panel already seen), `seconds_scoring` and `seconds_total`. Time is
+#'   panel already seen), `seconds_scoring`, `seconds_total`, `generations`
+#'   (how many were completed) and `stopped_by` (`"maxiter"` or
+#'   `"max_evaluations"`). Time is
 #'   driven by `distinct_panels`, so `seconds_scoring / distinct_panels` from
-#'   a short run tells you what a larger `nsga_control` budget will cost.
+#'   a short run tells you what a larger budget will cost. When the first
+#'   generation shows that the search will take more than about a minute, a
+#'   message gives the projected run time.
 #' @export
 #' @seealso [fit_panel()], [summarize_solutions()], [evaluate_panel()],
 #'   [select_de_features()] and the other `select_*_features()` functions for
@@ -255,7 +272,7 @@
 #'                objectives = define_objectives("auc"))$metrics
 optimize_panel <- function(x, y,
                            objectives = define_objectives(
-                             metrics = c("sensitivity", "specificity", "num_features")
+                             metrics = c("auc", "num_features")
                            ),
                            max_features = 5L,
                            feature_pool = NULL,
@@ -277,7 +294,8 @@ optimize_panel <- function(x, y,
                            regularized = TRUE,
                            regularized_alpha = 0.5,
                            selection_threshold = "adaptive",
-                           record_history = FALSE) {
+                           record_history = FALSE,
+                           max_evaluations = NULL) {
   algorithm <- match.arg(algorithm)
   feature_alignment <- match.arg(feature_alignment)
   opts <- .validate_optimize_panel_args(
@@ -297,6 +315,10 @@ optimize_panel <- function(x, y,
   fitness_cv_folds <- opts$fitness_cv_folds
   n_val_splits <- opts$n_val_splits
   heldout_ratio <- opts$heldout_ratio
+  if (!is.null(max_evaluations)) {
+    max_evaluations <- .validate_positive_integer(max_evaluations,
+                                                  "max_evaluations")
+  }
 
   if (fitness_mode == "in_sample") {
     warning("fitness_mode = \"in_sample\": NSGA will use in-sample scoring, which ",
@@ -504,8 +526,9 @@ optimize_panel <- function(x, y,
       ", maxiter ", default_budget$maxiter, ", that is up to ",
       format(default_budget$popSize * default_budget$maxiter,
              big.mark = ",", scientific = FALSE),
-      " fitness calls) can run for hours; consider a smaller `feature_pool` ",
-      "or set `nsga_control$popSize` and `nsga_control$maxiter` explicitly.",
+      " fitness calls) can run for hours; consider a smaller `feature_pool`, ",
+      "set `max_evaluations`, or set `nsga_control$popSize` and ",
+      "`nsga_control$maxiter` explicitly.",
       call. = FALSE
     )
   }
@@ -562,7 +585,22 @@ optimize_panel <- function(x, y,
     history_buffer, objective_directions, names(objectives)
   )
 
-  monitor_arg <- if (isTRUE(record_history)) history_monitor else FALSE
+  # The evaluation budget lives on the fitness cache, which refuses to fit
+  # new panels once it is spent; the monitor then ends the search at the end
+  # of that generation.
+  if (!is.null(max_evaluations)) {
+    fitness_fn$stats$budget <- max_evaluations
+  }
+  search_state <- new.env(parent = emptyenv())
+  search_state$generations <- 0L
+  search_state$stopped_early <- FALSE
+  monitor_arg <- .make_search_monitor(
+    cache = fitness_fn$stats,
+    state = search_state,
+    pop_size = nsga_args$popSize,
+    maxiter = nsga_args$maxiter,
+    history_monitor = if (isTRUE(record_history)) history_monitor else NULL
+  )
 
   search_started <- proc.time()[["elapsed"]]
   nsga_result <- .run_nsga(
@@ -586,7 +624,14 @@ optimize_panel <- function(x, y,
     fitness_calls = fitness_fn$stats$calls %||% NA_integer_,
     distinct_panels = fitness_fn$stats$fits %||% NA_integer_,
     seconds_scoring = fitness_fn$stats$fit_seconds %||% NA_real_,
-    seconds_total = proc.time()[["elapsed"]] - search_started
+    seconds_total = proc.time()[["elapsed"]] - search_started,
+    generations = search_state$generations,
+    stopped_by = if (isTRUE(search_state$stopped_early) ||
+                     isTRUE(fitness_fn$stats$refused > 0L)) {
+      "max_evaluations"
+    } else {
+      "maxiter"
+    }
   )
 
   n_failed <- fitness_fn$failures$n
@@ -605,9 +650,15 @@ optimize_panel <- function(x, y,
     nsga_result, fitness_fn$evaluate, objectives, objective_directions
   )
 
+  # Every distinct panel the search scored, not only the non-dominated ones.
+  archive_df <- .build_archive_df(
+    fitness_fn$stats$log, objectives, objective_directions, solutions_df
+  )
+
   # Build control parameters to store
   control <- list(
     max_features = max_features,
+    max_evaluations = max_evaluations,
     feature_pool = feature_pool,
     base_feature_pool = feature_pool_base,
     # "search samples": chosen inside this call by a selector function that
@@ -702,6 +753,7 @@ optimize_panel <- function(x, y,
     aggregated_x = x_pool,  # Raw base features (transform applied later)
     aggregated_y = truth,
     aggregated_cohort = cohort,
-    history = history_out
+    history = history_out,
+    archive = archive_df
   )
 }

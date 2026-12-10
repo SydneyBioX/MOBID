@@ -34,7 +34,19 @@ NULL
   cache$calls <- 0L
   cache$fits <- 0L
   cache$fit_seconds <- 0
+  # Every distinct panel that was fitted, in the order the search first asked
+  # for it: its base features and the objective vector handed to the engine.
+  cache$log <- list()
+  # Evaluation budget: once `fits` reaches it, panels that have not been
+  # scored are refused (see .evaluate_fitness_population()).
+  cache$budget <- Inf
+  cache$refused <- 0L
   cache
+}
+
+# TRUE once the evaluation budget is spent.
+.budget_spent <- function(cache) {
+  !is.null(cache) && cache$fits >= cache$budget
 }
 
 # Score one candidate that was not in the cache, recording the cost.
@@ -45,6 +57,10 @@ NULL
     cache$fits <- cache$fits + 1L
     cache$fit_seconds <- cache$fit_seconds +
       (proc.time()[["elapsed"]] - started)
+    cache$log[[cache$fits]] <- list(
+      base_features = selection$base_features,
+      value = value
+    )
   }
   .cache_set(cache, key, value)
   value
@@ -123,6 +139,11 @@ NULL
   as.numeric(converted)
 }
 
+# Objective values for one decision vector or a matrix of them. A panel is
+# fitted once and then served from the cache. When the evaluation budget is
+# spent, a panel that has not been scored is neither fitted nor cached: it
+# receives the infeasibility penalty, so it cannot displace a scored panel,
+# and the search is stopped at the end of the generation.
 .evaluate_fitness_population <- function(x, selector, evaluate_selection,
                                          n_objectives, cache = NULL,
                                          context = NULL) {
@@ -135,6 +156,10 @@ NULL
     cached <- .cache_get(cache, key)
     if (!is.null(cached)) {
       return(cached)
+    }
+    if (.budget_spent(cache)) {
+      cache$refused <- cache$refused + 1L
+      return(rep(.FITNESS_PENALTY, n_objectives))
     }
     return(.score_uncached(cache, key, selection, evaluate_selection))
   }
@@ -153,6 +178,9 @@ NULL
     cached <- .cache_get(cache, key)
     if (!is.null(cached)) {
       value <- cached
+    } else if (.budget_spent(cache)) {
+      cache$refused <- cache$refused + length(idx)
+      value <- rep(.FITNESS_PENALTY, n_objectives)
     } else {
       value <- .score_uncached(cache, key, selections[[idx[[1L]]]],
                                evaluate_selection)

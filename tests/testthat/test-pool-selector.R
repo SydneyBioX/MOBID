@@ -135,7 +135,10 @@ test_that("the result records what the search cost", {
   stats <- control_parameters(result)$search_stats
 
   expect_named(stats, c("fitness_calls", "distinct_panels",
-                        "seconds_scoring", "seconds_total"))
+                        "seconds_scoring", "seconds_total", "generations",
+                        "stopped_by"))
+  expect_identical(stats$generations, 2L)
+  expect_identical(stats$stopped_by, "maxiter")
   expect_gte(stats$fitness_calls, 12L)
   expect_gte(stats$distinct_panels, 1L)
   expect_lte(stats$distinct_panels, stats$fitness_calls)

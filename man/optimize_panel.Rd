@@ -7,8 +7,7 @@
 optimize_panel(
   x,
   y,
-  objectives = define_objectives(metrics = c("sensitivity", "specificity",
-    "num_features")),
+  objectives = define_objectives(metrics = c("auc", "num_features")),
   max_features = 5L,
   feature_pool = NULL,
   feature_transform = "pairwise_ratios",
@@ -29,7 +28,8 @@ optimize_panel(
   regularized = TRUE,
   regularized_alpha = 0.5,
   selection_threshold = "adaptive",
-  record_history = FALSE
+  record_history = FALSE,
+  max_evaluations = NULL
 )
 }
 \arguments{
@@ -45,15 +45,19 @@ For \code{SummarizedExperiment} inputs \code{y} may instead be the name of a
 column of \code{colData(x)}, which is then looked up in every cohort.}
 
 \item{objectives}{Named list of objective descriptors as returned by
-\code{\link[=define_objectives]{define_objectives()}}. The default trades sensitivity against
-specificity, both taken at a predicted probability of 0.5, and against
-panel size. That cut-off suits classes of similar size. When one class
-is much rarer than the other, most candidates assign nearly every sample
-to the larger class at 0.5 and the front fills with panels of high
-specificity and almost no sensitivity; use cut-off-free objectives such
-as \code{define_objectives(c("auc", "num_features"))} and set the operating
-point afterwards with \code{\link[=calibrate_panel]{calibrate_panel()}}, or pass
-\code{cutoff_strategy = "prevalence"} to \code{\link[=define_objectives]{define_objectives()}}.}
+\code{\link[=define_objectives]{define_objectives()}}. The default trades discrimination (\code{auc})
+against panel size (\code{num_features}). Neither depends on a
+classification cut-off, so the search ranks panels by how well they
+separate the classes and the operating point is chosen afterwards, on
+samples kept out of the search, with \code{\link[=calibrate_panel]{calibrate_panel()}}. Objectives
+that do depend on a cut-off, such as \code{sensitivity} and \code{specificity},
+are taken at a predicted probability of 0.5 unless
+\code{\link[=define_objectives]{define_objectives()}} is told otherwise. That suits classes of similar
+size; when one class is much rarer than the other, most candidates
+assign nearly every sample to the larger class at 0.5 and the front
+fills with panels of high specificity and almost no sensitivity, so
+pass \code{cutoff_strategy = "prevalence"} to \code{\link[=define_objectives]{define_objectives()}} or keep
+to cut-off-free objectives. See \code{\link[=metric_registry]{metric_registry()}} for all metrics.}
 
 \item{max_features}{Maximum number of biomarkers permitted in a panel. The
 smallest panel has 3 features when \code{regularized = TRUE} is combined with a
@@ -115,8 +119,8 @@ names are an error. The defaults grow with the feature pool, from
 \code{popSize = 504}, \code{maxiter = 700} (more than 250 features); with the
 default regularised cross-validated fitness each candidate costs on the
 order of 0.1 s, so the larger defaults run for hours. Start with a small
-budget. \code{parallel = TRUE} is not recommended as it is slower than
-sequential execution due to overhead.}
+budget, or cap the run with \code{max_evaluations}. \code{parallel = TRUE} is not
+recommended as it is slower than sequential execution due to overhead.}
 
 \item{assay}{For \code{SummarizedExperiment} inputs, assay name or index to use.}
 
@@ -189,17 +193,31 @@ and NSGA rank at every generation and attach the result to the returned
 Adds modest overhead (one matrix copy per generation) and is intended for
 diagnostic / visualization use, e.g. plotting how the Pareto front
 evolves over \code{maxiter}.}
+
+\item{max_evaluations}{\code{NULL} (default) or a positive integer: the largest
+number of distinct panels the search may fit and score. Fitting panels
+is what takes the time, and the engine asks for the same panel many
+times, so this is the unit to budget in. Once the budget is spent,
+panels that have not been scored are no longer fitted and the search
+stops at the end of that generation, whatever \code{nsga_control$maxiter}
+says. The front is then taken from the panels scored up to that point.}
 }
 \value{
 An \code{OptimizationResult} containing the Pareto-optimal solutions.
 Use \code{\link[=summarize_solutions]{summarize_solutions()}} to inspect solutions and \code{\link[=fit_panel]{fit_panel()}} to
-fit a model on a selected solution. \code{control_parameters(result)$search_stats}
+fit a model on a selected solution. \code{\link[=evaluated_panels]{evaluated_panels()}} returns every
+panel the search scored, including those that are not on the front.
+\code{control_parameters(result)$search_stats}
 records what the search cost: \code{fitness_calls} (how often the engine asked
 for a candidate's objectives), \code{distinct_panels} (how many of those
 requests needed a panel to be fitted and scored; the others repeated a
-panel already seen), \code{seconds_scoring} and \code{seconds_total}. Time is
+panel already seen), \code{seconds_scoring}, \code{seconds_total}, \code{generations}
+(how many were completed) and \code{stopped_by} (\code{"maxiter"} or
+\code{"max_evaluations"}). Time is
 driven by \code{distinct_panels}, so \code{seconds_scoring / distinct_panels} from
-a short run tells you what a larger \code{nsga_control} budget will cost.
+a short run tells you what a larger budget will cost. When the first
+generation shows that the search will take more than about a minute, a
+message gives the projected run time.
 }
 \description{
 Wrapper around \code{\link[rmoo:nsga3]{rmoo::nsga3()}} (or \code{\link[rmoo:nsga2]{rmoo::nsga2()}}) that composes registered

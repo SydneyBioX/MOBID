@@ -14,15 +14,16 @@ OptimizationResult(
   aggregated_x = NULL,
   aggregated_y = NULL,
   aggregated_cohort = NULL,
-  history = list()
+  history = list(),
+  archive = data.frame()
 )
 }
 \arguments{
 \item{solutions, feature_pool, control, training_signature}{Values for the
 slots of the same name.}
 
-\item{aggregated_x, aggregated_y, aggregated_cohort, history}{Values for the
-slots of the same name.}
+\item{aggregated_x, aggregated_y, aggregated_cohort, history, archive}{Values
+for the slots of the same name.}
 }
 \value{
 \code{OptimizationResult()} returns an \code{OptimizationResult} object.
@@ -59,6 +60,10 @@ features. The feature transform is applied on-the-fly during \code{\link[=fit_pa
 \code{record_history = FALSE} (default); otherwise a data frame with columns
 \code{generation}, \code{individual}, \code{rank}, \code{is_pareto}, and one column per
 objective (in user-facing direction). See \code{\link[=nsga_history]{nsga_history()}}.}
+
+\item{\code{archive}}{Data frame with one row per distinct panel the search
+fitted and scored, whether or not it is on the front. See
+\code{\link[=evaluated_panels]{evaluated_panels()}}.}
 }}
 
 \section{Creating objects}{
@@ -75,6 +80,7 @@ with \code{@}.
 \itemize{
 \item \code{\link[=solutions]{solutions()}}, \code{\link[=n_solutions]{n_solutions()}} and \code{\link[=summarize_solutions]{summarize_solutions()}}: the Pareto
 front.
+\item \code{\link[=evaluated_panels]{evaluated_panels()}}: every panel the search scored.
 \item \code{\link[=get_solution_features]{get_solution_features()}} and \code{\link[=get_solution_base_features]{get_solution_base_features()}}: the
 features of one solution.
 \item \code{\link[=training_data]{training_data()}}, \code{\link[=heldout_data]{heldout_data()}}, \code{\link[=feature_pool]{feature_pool()}} and
@@ -87,8 +93,9 @@ diagnostics.
 \section{Validity}{
 
 The feature pool has no missing values, a non-empty front has unique
-\code{solution_id} values and a \code{features} column, and the stored training
-matrix and response describe the same number of samples.
+\code{solution_id} values and a \code{features} column, a non-empty archive has
+\code{base_features} and \code{n_features} columns, and the stored training matrix
+and response describe the same number of samples.
 }
 
 \examples{

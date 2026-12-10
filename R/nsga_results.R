@@ -131,6 +131,110 @@ NULL
   solutions_df
 }
 
+#' Assemble the Archive of Evaluated Panels
+#'
+#' Turns the log kept by the fitness cache into a data frame with one row per
+#' distinct panel the search fitted, in the order the search first asked for
+#' it. Objective values are converted back from the minimisation form handed
+#' to the engine to their natural direction. A panel that was infeasible (a
+#' model that could not be fitted, an undefined metric or a violated
+#' constraint) carries `NA` objectives and `feasible = FALSE`.
+#'
+#' @param log List of `list(base_features, value)` entries from the cache.
+#' @param objectives Named list of objective specs.
+#' @param objective_directions Named character vector of directions.
+#' @param solutions_df The Pareto solutions data frame, used to mark the
+#'   panels that are on the front.
+#' @param penalty Objective value that marks an infeasible candidate.
+#' @return A data frame with columns `evaluation`, `base_features` (list),
+#'   `n_features`, one column per objective, `feasible`, `nondominated`
+#'   (no other evaluated panel is at least as good on every objective and
+#'   better on one) and `solution_id` (`NA` for panels that are not on the
+#'   front).
+#' @noRd
+.build_archive_df <- function(log, objectives, objective_directions,
+                              solutions_df, penalty = .FITNESS_PENALTY) {
+  objective_names <- names(objectives)
+  n <- length(log)
+  archive <- data.frame(evaluation = seq_len(n), stringsAsFactors = FALSE)
+  archive$base_features <- I(lapply(log, `[[`, "base_features"))
+  archive$n_features <- lengths(archive$base_features)
+
+  values <- if (n) {
+    do.call(rbind, lapply(log, `[[`, "value"))
+  } else {
+    matrix(numeric(), nrow = 0L, ncol = length(objective_names))
+  }
+  feasible <- rowSums(values >= penalty) == 0L
+  for (j in seq_along(objective_names)) {
+    column <- values[, j]
+    if (objective_directions[[j]] == "maximize") {
+      column <- -column
+    }
+    column[!feasible] <- NA_real_
+    archive[[objective_names[j]]] <- column
+  }
+  archive$feasible <- feasible
+  archive$nondominated <- FALSE
+  archive$nondominated[feasible] <- .nondominated_rows(
+    values[feasible, , drop = FALSE]
+  )
+
+  panel_keys <- function(feature_sets) {
+    vapply(feature_sets, function(features) .panel_key(sort(features)),
+           character(1))
+  }
+  archive$solution_id <- solutions_df$solution_id[
+    match(panel_keys(archive$base_features),
+          panel_keys(solutions_df$base_features))
+  ]
+  archive
+}
+
+#' Non-Dominated Rows of a Matrix of Objectives to Minimise
+#'
+#' A row is dominated if another row is no larger in every column and
+#' smaller in at least one. Rows are visited in lexicographic order, in
+#' which every row that dominates a given row comes before it, so each row
+#' only has to be compared with the non-dominated rows found so far. That
+#' keeps the cost proportional to the number of rows times the size of the
+#' front, which matters for an archive of tens of thousands of panels.
+#' Identical rows do not dominate each other.
+#'
+#' @param values Numeric matrix, one row per candidate, smaller is better.
+#' @return Logical vector, `TRUE` for non-dominated rows.
+#' @noRd
+.nondominated_rows <- function(values) {
+  n <- nrow(values)
+  keep <- logical(n)
+  if (!n) {
+    return(keep)
+  }
+  visit <- do.call(order, lapply(seq_len(ncol(values)),
+                                 function(j) values[, j]))
+  front <- matrix(numeric(), nrow = 0L, ncol = ncol(values))
+  for (i in visit) {
+    candidate <- values[i, ]
+    dominated <- FALSE
+    if (nrow(front)) {
+      no_worse <- rowSums(front <= rep(candidate, each = nrow(front))) ==
+        ncol(front)
+      better <- rowSums(front < rep(candidate, each = nrow(front))) > 0L
+      dominated <- any(no_worse & better)
+    }
+    if (!dominated) {
+      keep[i] <- TRUE
+      # Only distinct objective vectors need to be kept for comparison.
+      if (!nrow(front) || !any(rowSums(
+        front == rep(candidate, each = nrow(front))
+      ) == ncol(front))) {
+        front <- rbind(front, candidate, deparse.level = 0L)
+      }
+    }
+  }
+  keep
+}
+
 #' Remove dominated solutions from a metric matrix
 #'
 #' Returns the indices of the non-dominated rows of a metric matrix.

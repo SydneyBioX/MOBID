@@ -21,6 +21,9 @@
 #'   `record_history = FALSE` (default); otherwise a data frame with columns
 #'   `generation`, `individual`, `rank`, `is_pareto`, and one column per
 #'   objective (in user-facing direction). See [nsga_history()].
+#' @slot archive Data frame with one row per distinct panel the search
+#'   fitted and scored, whether or not it is on the front. See
+#'   [evaluated_panels()].
 #' @section Creating objects:
 #' Objects of this class are returned by [optimize_panel()], which is how
 #' they are normally obtained. `OptimizationResult()` is the constructor that
@@ -30,6 +33,7 @@
 #' @section Accessors:
 #' * [solutions()], [n_solutions()] and [summarize_solutions()]: the Pareto
 #'   front.
+#' * [evaluated_panels()]: every panel the search scored.
 #' * [get_solution_features()] and [get_solution_base_features()]: the
 #'   features of one solution.
 #' * [training_data()], [heldout_data()], [feature_pool()] and
@@ -38,8 +42,9 @@
 #'   diagnostics.
 #' @section Validity:
 #' The feature pool has no missing values, a non-empty front has unique
-#' `solution_id` values and a `features` column, and the stored training
-#' matrix and response describe the same number of samples.
+#' `solution_id` values and a `features` column, a non-empty archive has
+#' `base_features` and `n_features` columns, and the stored training matrix
+#' and response describe the same number of samples.
 #' @seealso [fit_panel()] to fit one of the solutions.
 #' @export
 #' @examples
@@ -72,16 +77,17 @@ setClass(
     aggregated_x = "ANY",
     aggregated_y = "ANY",
     aggregated_cohort = "ANY",
-    history = "ANY"
+    history = "ANY",
+    archive = "data.frame"
   ),
-  prototype = list(history = list())
+  prototype = list(history = list(), archive = data.frame())
 )
 
 #' @rdname OptimizationResult-class
 #' @param solutions,feature_pool,control,training_signature Values for the
 #'   slots of the same name.
-#' @param aggregated_x,aggregated_y,aggregated_cohort,history Values for the
-#'   slots of the same name.
+#' @param aggregated_x,aggregated_y,aggregated_cohort,history,archive Values
+#'   for the slots of the same name.
 #' @return `OptimizationResult()` returns an `OptimizationResult` object.
 #' @export
 OptimizationResult <- function(solutions = data.frame(),
@@ -91,7 +97,8 @@ OptimizationResult <- function(solutions = data.frame(),
                                aggregated_x = NULL,
                                aggregated_y = NULL,
                                aggregated_cohort = NULL,
-                               history = list()) {
+                               history = list(),
+                               archive = data.frame()) {
   new(
     "OptimizationResult",
     solutions = solutions,
@@ -101,7 +108,8 @@ OptimizationResult <- function(solutions = data.frame(),
     aggregated_x = aggregated_x,
     aggregated_y = aggregated_y,
     aggregated_cohort = aggregated_cohort,
-    history = history
+    history = history,
+    archive = archive
   )
 }
 
@@ -118,6 +126,14 @@ setValidity("OptimizationResult", function(object) {
                                      paste(absent, collapse = ", ")))
     } else if (anyDuplicated(front$solution_id)) {
       problems <- c(problems, "`solution_id` values must be unique")
+    }
+  }
+  archive <- object@archive
+  if (nrow(archive)) {
+    absent <- setdiff(c("base_features", "n_features"), names(archive))
+    if (length(absent)) {
+      problems <- c(problems, paste0("`archive` lacks the column(s) ",
+                                     paste(absent, collapse = ", ")))
     }
   }
   x <- object@aggregated_x
@@ -312,6 +328,126 @@ setMethod(
     if (is.data.frame(h)) return(h)
     if (is.null(h) || !length(h)) return(data.frame())
     h
+  }
+)
+
+#' Every Panel a Search Scored
+#'
+#' [optimize_panel()] returns the non-dominated panels, but on the way it
+#' fits and scores many more. `evaluated_panels()` returns all of them, and
+#' can pick out the panels that are close to the best of their size.
+#'
+#' @details
+#' The front keeps one panel per trade-off: the one with the best value. With
+#' the sample sizes of omics studies that winner is rarely special. A
+#' resampled metric has a sampling error of a few hundredths (the standard
+#' error of an AUC near 0.8 estimated from 50 cases and 50 controls is about
+#' 0.045), so the panels of the same size that score within that distance are
+#' supported by the data just as well, and one of them may be preferable for
+#' reasons the objectives do not capture, such as assay cost or known
+#' biology. `within` returns that set.
+#'
+#' The front returned by [solutions()] is the non-dominated set of the final
+#' population. It usually coincides with the non-dominated set of everything
+#' that was scored. With several objectives and a small population, however,
+#' the engine can discard a non-dominated panel along the way, because the
+#' population has room for only so many. The `nondominated` column marks
+#' every panel that no other evaluated panel dominates, on the front or not.
+#'
+#' Like the metrics of the front, the values here are the ones the search
+#' optimised. They are optimistic and are for comparing panels with each
+#' other, not for reporting performance. To use a panel that is not on the
+#' front, pass its features to [fit_panel()]:
+#' `fit_panel(result, features = panels$base_features[[i]])`.
+#'
+#' @param object An `OptimizationResult`.
+#' @param within `NULL` (default) to return every panel, or a non-negative
+#'   number: keep, for each panel size, the feasible panels whose `metric` is
+#'   no more than `within` worse than the best panel of that size.
+#' @param metric Name of the objective `within` refers to. Defaults to the
+#'   first objective other than `num_features`.
+#' @return A data frame with one row per distinct panel and the columns
+#'   `evaluation` (the order in which the search first scored the panels),
+#'   `base_features` (list-column of feature names), `n_features`, one
+#'   column per objective, `feasible` (`FALSE` for a panel whose model could
+#'   not be fitted, whose metrics were undefined or which violated a
+#'   constraint; its objectives are `NA`), `nondominated` (`TRUE` if no
+#'   other evaluated panel is at least as good on every objective and better
+#'   on one) and `solution_id` (the panel's id on the front, `NA` if it is
+#'   not on it). With `within`, the rows are
+#'   ordered by size and then from best to worst, and a column `gap` gives
+#'   the distance from the best panel of that size. A result created before
+#'   the archive existed, or by hand without one, gives a data frame with no
+#'   rows.
+#' @seealso [solutions()] for the front, [nsga_history()] for the population
+#'   of every generation.
+#' @export
+#' @examples
+#' sim <- simulate_expression_data(p = 30, n = 40, k = 2, seed = 1)
+#' opt <- optimize_panel(
+#'     sim$x_list, sim$y_list,
+#'     objectives = define_objectives(c("auc", "num_features")),
+#'     max_features = 4, feature_transform = "none", regularized = FALSE,
+#'     algorithm = "NSGA-II", nsga_control = list(popSize = 12, maxiter = 3),
+#'     seed = 1
+#' )
+#' panels <- evaluated_panels(opt)
+#' nrow(panels)
+#' head(panels[, c("evaluation", "n_features", "auc", "solution_id")])
+#'
+#' # Panels within 0.02 AUC of the best panel of the same size
+#' close <- evaluated_panels(opt, within = 0.02)
+#' close[, c("n_features", "auc", "gap", "solution_id")]
+#'
+#' # Fit one that is not on the front
+#' fit_panel(opt, features = close$base_features[[nrow(close)]])
+setGeneric("evaluated_panels", function(object, ...)
+  standardGeneric("evaluated_panels"))
+
+#' @describeIn evaluated_panels Return the archive of evaluated panels.
+#' @param ... Not used.
+#' @export
+setMethod(
+  "evaluated_panels",
+  signature = "OptimizationResult",
+  definition = function(object, within = NULL, metric = NULL, ...) {
+    archive <- object@archive
+    if (is.null(within)) {
+      return(archive)
+    }
+    if (!is.numeric(within) || length(within) != 1L || is.na(within) ||
+        within < 0) {
+      stop("`within` must be a single non-negative number.", call. = FALSE)
+    }
+    directions <- object@control$objective_directions
+    candidates <- setdiff(names(directions), "num_features")
+    if (is.null(metric)) {
+      if (!length(candidates)) {
+        stop("`within` needs an objective other than `num_features`.",
+             call. = FALSE)
+      }
+      metric <- candidates[[1L]]
+    }
+    if (!is.character(metric) || length(metric) != 1L ||
+        !metric %in% names(directions) || !metric %in% names(archive)) {
+      stop("`metric` must be one of the objectives of the search: ",
+           paste(names(directions), collapse = ", "), ".", call. = FALSE)
+    }
+    archive <- archive[archive$feasible & !is.na(archive[[metric]]), ,
+                       drop = FALSE]
+    value <- archive[[metric]]
+    if (directions[[metric]] == "maximize") {
+      value <- -value
+    }
+    # `value` is now smaller-is-better; the gap is the distance from the
+    # best panel of the same size.
+    best <- stats::ave(value, archive$n_features, FUN = min)
+    archive$gap <- value - best
+    archive <- archive[archive$gap <= within, , drop = FALSE]
+    archive <- archive[order(archive$n_features, archive$gap,
+                             archive$evaluation), , drop = FALSE]
+    rownames(archive) <- NULL
+    archive
   }
 )
 
@@ -936,7 +1072,16 @@ setMethod("show", "OptimizationResult", function(object) {
   stats <- control$search_stats
   if (!is.null(stats) && isTRUE(stats$fitness_calls > 0)) {
     cat("  Budget used:  ", stats$distinct_panels, " distinct panels scored (",
-        stats$fitness_calls, " fitness calls)\n", sep = "")
+        stats$fitness_calls, " fitness calls",
+        if (!is.null(stats$generations)) {
+          paste0(", ", stats$generations, " generation",
+                 if (stats$generations != 1L) "s")
+        },
+        ")",
+        if (identical(stats$stopped_by, "max_evaluations")) {
+          "; stopped at max_evaluations"
+        },
+        "\n", sep = "")
   }
   cat("  Feature pool: ", length(object@feature_pool),
       " base features, transform '", control$feature_transform %||% "none",
@@ -956,8 +1101,9 @@ setMethod("show", "OptimizationResult", function(object) {
     cat("  History:      ", length(unique(history$generation)),
         " generations recorded\n", sep = "")
   }
-  cat("Use summarize_solutions() to inspect the panels and fit_panel() to ",
-      "fit one.\n", sep = "")
+  cat("Use summarize_solutions() to inspect the panels, evaluated_panels() ",
+      "for every\npanel the search scored, and fit_panel() to fit one.\n",
+      sep = "")
   invisible(NULL)
 })
 
