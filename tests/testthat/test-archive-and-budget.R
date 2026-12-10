@@ -300,6 +300,9 @@ test_that("a long search is announced after the first generation", {
   # A budget caps the projection
   cache$budget <- 2000
   expect_message(monitor(engine), "budget of 2000 panels")
+  # A budget the search cannot reach is not the limit that is named
+  cache$budget <- 1e6
+  expect_message(monitor(engine), "remaining 179 generations")
   cache$budget <- 150
   expect_silent(monitor(engine))
 

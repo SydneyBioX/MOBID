@@ -337,21 +337,21 @@ NULL
     if (iter == 1L && cache$fits > 0L && cache$calls > 0L) {
       per_fit <- cache$fit_seconds / cache$fits
       remaining_calls <- pop_size * (maxiter - 1L)
-      projected_fits <- remaining_calls * cache$fits / cache$calls
-      if (is.finite(cache$budget)) {
-        projected_fits <- min(projected_fits,
-                              max(cache$budget - cache$fits, 0))
-      }
-      projected <- projected_fits * per_fit
+      by_generations <- remaining_calls * cache$fits / cache$calls
+      by_budget <- max(cache$budget - cache$fits, 0)
+      # Name whichever limit is the one that will end the search.
+      budget_binds <- by_budget < by_generations
+      projected <- min(by_budget, by_generations) * per_fit
       if (projected >= announce_after) {
+        scope <- if (budget_binds) {
+          sprintf("The rest of the budget of %s panels",
+                  format(cache$budget, scientific = FALSE))
+        } else {
+          sprintf("The remaining %d generations", maxiter - 1L)
+        }
         message(
           "The search has scored ", cache$fits, " distinct panels (",
-          sprintf("%.2f", per_fit), " s each). ",
-          if (is.finite(cache$budget)) {
-            paste0("The rest of the budget of ", cache$budget, " panels")
-          } else {
-            paste0("The remaining ", maxiter - 1L, " generations")
-          },
+          sprintf("%.2f", per_fit), " s each). ", scope,
           " would take up to about ", .format_duration(projected),
           "; usually less, because a panel that has been scored is not ",
           "fitted again. Set `max_evaluations`, or lower ",
