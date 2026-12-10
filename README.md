@@ -1,9 +1,5 @@
 # MOBID <img src="man/figures/moo_hexsticker.png" alt="MOBID hex sticker" align="right" width="150"/>
 
-<!-- badges: start -->
-[![R-CMD-check](https://github.com/SydneyBioX/MOBID/actions/workflows/R-CMD-check.yaml/badge.svg?branch=main)](https://github.com/SydneyBioX/MOBID/actions/workflows/R-CMD-check.yaml)
-<!-- badges: end -->
-
 [Documentation](https://sydneybiox.github.io/MOBID/) | [Issues](https://github.com/SydneyBioX/MOBID/issues)
 
 **MOBID** (Multi-Objective Biomarker Identification and Discovery) searches
