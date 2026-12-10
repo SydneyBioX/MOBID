@@ -24,14 +24,15 @@ candidate panel). Further arguments, such as the cohort labels \code{cohort},
 are passed by name: a function with \code{...} receives all of them, one
 without \code{...} only those it declares. It must return one finite number;
 a candidate for which it returns \code{NA} or \code{NaN} is treated as infeasible.
-The search gives a candidate that cannot be scored the value one
-million on every objective, so keep a metric that is minimised well
-below one million and one that is maximised well above minus one
-million (rescale it if need be). Beyond that, the candidates that
-could not be scored are no longer ranked behind the scored ones on
-that objective; they stay in the population and slow the search. The
-front is not affected, because it is taken from the panels that were
-scored.}
+The search gives an infeasible candidate (one whose model cannot be
+fitted, whose metric is undefined or that violates a constraint) the
+value one million on every objective, so keep a metric that is
+minimised well below one million and one that is maximised well above
+minus one million (rescale it if need be). Beyond that, infeasible
+candidates are no longer ranked behind the feasible ones on that
+objective: they stay in the population, and the search gets less far
+on the same budget. An infeasible candidate still cannot enter the
+front, which is taken from the feasible panels that were scored.}
 
 \item{direction}{Either \code{"maximize"} or \code{"minimize"}.}
 

@@ -26,6 +26,10 @@ the base feature names selected for each individual). An individual
 that was infeasible (its model could not be fitted, a metric was
 undefined, a constraint was violated, or it was not scored because
 \code{max_evaluations} was spent) has \code{NA} objectives and \code{is_pareto = FALSE}.
+The history knows such an individual by the value the engine holds for
+it, so a panel that scores exactly one million on every minimised
+objective and minus one million on every maximised one is recorded the
+same way.
 Returns an empty data frame if no history was recorded.
 }
 \description{
