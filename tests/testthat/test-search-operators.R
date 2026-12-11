@@ -51,6 +51,7 @@ test_that("sparse initial suggestions decode to the intended panel sizes", {
   suggestions <- .generate_sparse_suggestions(
     n_features = 50L, n_suggestions = 6L, min_features = 2L, max_features = 7L
   )
+  expect_true(all(suggestions >= 0 & suggestions <= 1))
   pool <- sprintf("f%02d", 1:50)
   sizes <- apply(suggestions, 1L, function(w) {
     length(.select_panel_indices(w, pool, 7L, 2L))
@@ -73,14 +74,17 @@ test_that("the mutation operator changes the panel and can reach any feature", {
 
   entered <- integer(0)
   sizes <- integer(0)
+  right_length <- in_range <- logical(600L)
   for (i in seq_len(600L)) {
     mutated <- mutate(object, 1L)
-    expect_length(mutated, 60L)
-    expect_true(all(mutated >= 0 & mutated <= 1))
+    right_length[i] <- length(mutated) == 60L
+    in_range[i] <- all(mutated >= 0 & mutated <= 1)
     panel <- selector(mutated)
     sizes <- c(sizes, length(panel))
     entered <- union(entered, setdiff(panel, 1:4))
   }
+  expect_true(all(right_length))
+  expect_true(all(in_range))
   # Features well beyond the first decision variable enter the panel, and
   # panels shrink, grow and keep their size.
   expect_gt(length(entered), 50L)

@@ -80,25 +80,6 @@ test_that("neg_control_method = 'list' works with user-supplied genes", {
   expect_true(all(result$ruv_summary$control_genes %in% fixture$null_genes))
 })
 
-test_that("both scoring methods produce valid output", {
-  skip_if_not_installed("ruv")
-  skip_slow_tests()
-
-  fixture <- make_ruv_fixture()
-
-  result_ratio <- suppressWarnings(select_ruv_features(
-    fixture$x_list, fixture$y_list,
-    n_features = 10, k = 2, scoring = "ratio"
-  ))
-  result_z <- suppressWarnings(select_ruv_features(
-    fixture$x_list, fixture$y_list,
-    n_features = 10, k = 2, scoring = "composite_z"
-  ))
-
-  # Both produce valid scores
-  expect_true(all(is.finite(result_ratio$scores$score)))
-  expect_true(all(is.finite(result_z$scores$score)))
-})
 test_that("the RUV score does not depend on the scale of a feature", {
   skip_if_not_installed("ruv")
   sim <- simulate_expression_data(p = 600, n = 50, k = 3, n_informative = 20,
@@ -124,6 +105,7 @@ test_that("the RUV score does not depend on the scale of a feature", {
       select_ruv_features(rescaled, sim$y_list, n_features = 50,
                           scoring = scoring)
     )
+    expect_true(all(is.finite(original$scores$score)))
     signals_original <- sum(original$features %in% informative)
     signals_compressed <- sum(compressed$features %in% informative)
     expect_gte(signals_original, 15)

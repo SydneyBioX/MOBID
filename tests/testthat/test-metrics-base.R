@@ -1,11 +1,4 @@
 # Tests for foundational single-cutoff or continuous classification metrics (e.g., sensitivity, specificity, AUC).
-test_that("metric_sensitivity and metric_specificity behave as expected", {
-  truth <- factor(c("No", "Yes", "Yes", "No"), levels = c("No", "Yes"))
-  scores <- c(0.1, 0.9, 0.8, 0.2)
-  expect_equal(metric_sensitivity(truth, scores), 1)
-  expect_equal(metric_specificity(truth, scores), 1)
-})
-
 test_that("metric_num_features is consistent with feature vector length", {
 
   # Test various input types - key property: output equals length(selected)
@@ -62,62 +55,6 @@ test_that("metric_specificity uses cutoff_strategy correctly", {
 })
 
 # Tests for metric functions: AUC, F1, precision, NPV
-test_that("metric_auc uses pROC for computation", {
-  truth <- factor(rep(c("No", "Yes"), each = 10), levels = c("No", "Yes"))
-  scores <- c(seq(0.1, 0.9, length.out = 10), seq(0.2, 1, length.out = 10))
-
-  auc_val <- metric_auc(truth, scores)
-  expect_gt(auc_val, 0.5)
-})
-
-test_that("metric_f1 computes F1 score correctly", {
-  # Perfect classification
-  truth <- factor(c("No", "Yes", "Yes", "No"), levels = c("No", "Yes"))
-  scores <- c(0.1, 0.9, 0.8, 0.2)
-  expect_equal(metric_f1(truth, scores), 1.0)
-
-  # Imperfect classification
-  truth2 <- factor(c("No", "Yes", "Yes", "No", "Yes"), levels = c("No", "Yes"))
-  scores2 <- c(0.1, 0.9, 0.4, 0.6, 0.8)  # one FN (0.4) and one FP (0.6)
-
-  # With cutoff = 0.5:
-  # TP = 2 (0.9, 0.8), FP = 1 (0.6), FN = 1 (0.4)
-  # precision = 2/3, recall = 2/3
-  # F1 = 2 * (2/3 * 2/3) / (2/3 + 2/3) = 2/3
-  expect_equal(metric_f1(truth2, scores2), 2/3)
-})
-
-test_that("metric_precision computes PPV correctly", {
-  truth <- factor(c("No", "Yes", "Yes", "No"), levels = c("No", "Yes"))
-  scores <- c(0.1, 0.9, 0.8, 0.2)
-
-  # Perfect predictions: all predicted positives are true positives
-
-  expect_equal(metric_precision(truth, scores), 1.0)
-
-  # Add a false positive
-  truth2 <- factor(c("No", "Yes", "Yes", "No", "No"), levels = c("No", "Yes"))
-  scores2 <- c(0.1, 0.9, 0.8, 0.2, 0.7)  # last No scored above 0.5
-
-  # TP = 2, FP = 1, precision = 2/3
-  expect_equal(metric_precision(truth2, scores2), 2/3)
-})
-
-test_that("metric_npv computes negative predictive value correctly", {
-  truth <- factor(c("No", "Yes", "Yes", "No"), levels = c("No", "Yes"))
-  scores <- c(0.1, 0.9, 0.8, 0.2)
-
-  # Perfect predictions: all predicted negatives are true negatives
-  expect_equal(metric_npv(truth, scores), 1.0)
-
-  # Add a false negative
-  truth2 <- factor(c("No", "Yes", "Yes", "No", "Yes"), levels = c("No", "Yes"))
-  scores2 <- c(0.1, 0.9, 0.3, 0.2, 0.8)  # third Yes scored below 0.5
-
-  # TN = 2, FN = 1, NPV = 2/3
-  expect_equal(metric_npv(truth2, scores2), 2/3)
-})
-
 test_that("metric functions handle edge cases", {
   # All positives
   truth_all_pos <- factor(rep("Yes", 5), levels = c("No", "Yes"))

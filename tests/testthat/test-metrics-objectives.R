@@ -105,8 +105,6 @@ test_that("directions can override a subset of the metrics", {
 
 test_that("min_metric_constraint builds a usable constraint", {
   constraint <- min_metric_constraint("auc", 0.7)
-  expect_type(constraint, "list")
-  expect_true(all(c("label", "fun") %in% names(constraint)))
   expect_match(constraint$label, "auc")
 
   truth <- factor(rep(c("No", "Yes"), each = 10), levels = c("No", "Yes"))

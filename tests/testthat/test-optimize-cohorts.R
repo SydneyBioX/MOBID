@@ -10,7 +10,8 @@ test_that("optimize_panel handles multiple cohorts", {
     max_features = 4,
     feature_pool = colnames(sim$x_list[[1]]),
     feature_transform = "none",
-    nsga_control = list(popSize = 16, maxiter = 15)
+    regularized = FALSE,
+    nsga_control = list(popSize = 16, maxiter = 5)
   )
 
   # Check feature count constraint

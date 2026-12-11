@@ -402,7 +402,6 @@ test_that("select_nonredundant_features skips near-duplicates of selected featur
   y_list <- list(c1$y, c2$y)
 
   selected <- select_nonredundant_features(x_list, y_list, n_features = 6)
-  expect_false(anyDuplicated(selected) > 0)
   expect_true(selected[1] %in% c("a1", "a2", "a3"))
   expect_setequal(selected[2:3], c("b", "c"))
 })

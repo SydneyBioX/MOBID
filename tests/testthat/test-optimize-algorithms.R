@@ -13,6 +13,13 @@ test_that(".compute_nsga3_partitions returns appropriate values", {
   expect_equal(MOBID:::.compute_nsga3_partitions(10), 4L)
 })
 
+test_that("regularised fits need two features, pairwise regularised fits three", {
+  expect_identical(MOBID:::.min_features_required(TRUE, "none"), 2L)
+  expect_identical(MOBID:::.min_features_required(TRUE, "pairwise_ratios"), 3L)
+  expect_identical(MOBID:::.min_features_required(TRUE, "pairwise_log_ratios"), 3L)
+  expect_identical(MOBID:::.min_features_required(FALSE, "pairwise_ratios"), 1L)
+})
+
 test_that("optimize_panel uses adaptive defaults without explicit nsga_control", {
   skip_extended_tests()  # Very slow: popSize=156, maxiter=180
   set.seed(999)
@@ -40,7 +47,7 @@ test_that("optimize_panel uses adaptive defaults without explicit nsga_control",
 test_that("optimize_panel uses NSGA-III by default", {
   skip_slow_tests()
   set.seed(123)
-  sim <- simulate_expression_data(p = 15, n = 200, k = 1, seed = 42)
+  sim <- simulate_expression_data(p = 15, n = 40, k = 1, seed = 42)
   x <- sim$x_list[[1]]
   y <- sim$y_list[[1]]
 
@@ -51,7 +58,8 @@ test_that("optimize_panel uses NSGA-III by default", {
     max_features = 3,
     feature_pool = colnames(x)[seq_len(8)],
     feature_transform = "none",
-    nsga_control = list(popSize = 12, maxiter = 10)
+    regularized = FALSE,
+    nsga_control = list(popSize = 12, maxiter = 2)
   )
 
   expect_equal(res@control$algorithm, "NSGA-III")

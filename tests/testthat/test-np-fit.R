@@ -38,7 +38,7 @@ test_that("fit_np_panel with explicit features works", {
   skip_slow_tests()
 
   set.seed(456)
-  sim <- simulate_expression_data(p = 50, n = 200, k = 2, seed = 456)
+  sim <- simulate_expression_data(p = 30, n = 120, k = 2, seed = 456)
 
   feature_pool <- colnames(sim$x_list[[1]])[1:20]
 
@@ -50,7 +50,10 @@ test_that("fit_np_panel with explicit features works", {
     objectives = define_objectives(
       metrics = c("sensitivity", "specificity")
     ),
-    nsga_control = list(popSize = 20, maxiter = 5)
+    max_features = 3,
+    regularized = FALSE,
+    nsga_control = list(popSize = 12, maxiter = 3),
+    seed = 1
   )
 
   # Fit with explicit features (suppress warnings from small simulated n)

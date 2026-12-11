@@ -134,7 +134,6 @@ test_that("maxP requires evidence in every cohort", {
   max_p <- .aggregate_de_pvalues(t_matrix, "maxP")
   expect_lt(max_p[["g001"]], max_p[["g002"]])
   expect_identical(names(max_p)[[1]], "g001")
-  expect_true(all(max_p >= 0 & max_p <= 1))
 
   # Stouffer, by contrast, lets one cohort carry much of the evidence
   stouffer <- .aggregate_de_pvalues(t_matrix, "Stouffer")

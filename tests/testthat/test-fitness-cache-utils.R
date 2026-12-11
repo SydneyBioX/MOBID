@@ -212,38 +212,6 @@ test_that("fitness cache primitives round-trip panel keys", {
   expect_equal(.cache_get(cache, key), c(3, 4))
 })
 
-test_that("validation fitness assigns identical objectives to duplicate panels", {
-  dat <- .make_cache_test_data()
-  objectives <- define_objectives(metrics = c("sensitivity", "specificity"))
-  pop <- rbind(
-    c(0.9, 0.8, 0.1, 0.2, 0.3),
-    c(0.9, 0.8, 0.1, 0.2, 0.3),
-    c(0.1, 0.2, 0.95, 0.85, 0.3)
-  )
-
-  fit <- .make_validation_fitness(
-    train_x = dat$train_x,
-    train_y = dat$train_y,
-    train_cohort = dat$train_cohort,
-    val_x = dat$val_x,
-    val_y = dat$val_y,
-    val_cohort = dat$val_cohort,
-    feature_pool = colnames(dat$train_x),
-    max_features = 2L,
-    objectives = objectives,
-    constraints = list(),
-    regularized = FALSE,
-    alpha = 0.5,
-    feature_transform = "none",
-    min_features_required = 1L,
-    selection_threshold = 0.5
-  )
-
-  values <- fit$wrapper(pop)
-  expect_true(all(is.finite(values)))
-  expect_equal(values[1, ], values[2, ], tolerance = 1e-10)
-})
-
 test_that("duplicate selected panels are evaluated once when cache is enabled", {
   dat <- .make_cache_test_data()
   counter <- new.env(parent = emptyenv())

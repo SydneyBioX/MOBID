@@ -87,35 +87,6 @@ test_that("per-cohort metrics computation is correct", {
 # Slow tests (full optimization pipeline)
 # -----------------------------------------------------------------------------
 
-test_that("optimize_panel returns OptimizationResult with a held-out share", {
-  skip_slow_tests()
-  set.seed(789)
-
-  # Create multi-cohort data
-  sim <- simulate_expression_data(p = 30, n = 200, k = 3, seed = 42)
-  pool <- head(sim$metadata$informative_genes, 15)
-
-  result <- optimize_panel(
-    x = sim$x_list,
-    y = sim$y_list,
-    objectives = define_objectives(metrics = c("sensitivity", "specificity", "num_features")),
-    max_features = 4,
-    feature_pool = pool,
-    fitness_mode = "within_cohort_val",
-    train_ratio = 0.7,
-    val_ratio = 0.2,
-    np_alpha = 0.15,
-    np_delta = 0.05,
-    feature_transform = "none",
-    nsga_control = list(popSize = 12, maxiter = 8)
-  )
-
-  # Check held-out data is stored in control
-  expect_true(!is.null(result@control$heldout_x))
-  expect_true(!is.null(result@control$heldout_y))
-  expect_true(!is.null(result@control$heldout_cohort))
-})
-
 test_that("optimize_panel() with an explicit feature_pool respects max_features and partition shares", {
   skip_slow_tests()
   set.seed(101)

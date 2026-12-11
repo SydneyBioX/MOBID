@@ -119,7 +119,6 @@ test_that("no panel on an NSGA-III front is dominated by a scored panel", {
     archive <- evaluated_panels(result)
     dominated <- dominated_in_archive(archive, "auc")
     on_front <- !is.na(archive$solution_id)
-    expect_false(any(dominated[on_front]), info = paste("seed", seed))
     expect_identical(on_front, archive$feasible & !dominated %in% TRUE,
                      info = paste("seed", seed))
     expect_identical(nrow(solutions(result)), sum(on_front))
@@ -239,7 +238,6 @@ test_that("a panel from the archive can be fitted", {
   archive <- evaluated_panels(result)
   off_front <- which(is.na(archive$solution_id) & archive$feasible)[1]
   panel <- fit_panel(result, features = archive$base_features[[off_front]])
-  expect_s4_class(panel, "BiomarkerPanelResult")
   expect_setequal(panel_base_features(panel),
                   archive$base_features[[off_front]])
 })

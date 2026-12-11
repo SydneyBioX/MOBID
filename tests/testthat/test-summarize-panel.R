@@ -34,17 +34,11 @@ test_that("compute_inclusion_frequencies aggregates across panels", {
 
 test_that("compute_inclusion_frequencies accepts OptimizationResult", {
   opt <- .make_mock_optimization_result()
-
-  # The default counts the measured (base) features
-  expect_setequal(compute_inclusion_frequencies(list(opt))$feature,
-                  c("A", "B", "C", "D"))
-
   freq <- compute_inclusion_frequencies(list(opt), feature_type = "features")
 
   # "A--C" appears in solutions 1 and 2, "A--B" in 1 and 3
-  expect_true("A--C" %in% freq$feature)
-  expect_true("A--B" %in% freq$feature)
   expect_equal(freq$proportion[freq$feature == "A--C"], 2/3)
+  expect_equal(freq$proportion[freq$feature == "A--B"], 2/3)
 })
 
 test_that("compute_inclusion_frequencies feature_type = base_features works", {

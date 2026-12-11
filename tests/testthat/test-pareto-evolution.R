@@ -104,8 +104,6 @@ test_that("plot_pareto_evolution plots the objectives of the search by default",
     algorithm = "NSGA-II", nsga_control = list(popSize = 12, maxiter = 2),
     record_history = TRUE, seed = 1
   )
-  expect_named(control_parameters(res)$objective_directions,
-               c("auc", "num_features"))
   anim <- plot_pareto_evolution(res, width = 320, height = 200, fps = 2)
   expect_s3_class(anim, "magick-image")
   expect_error(
@@ -156,7 +154,8 @@ test_that("an animation with one axis given shows the other objective", {
   skip_if_not_installed("magick")
   res <- make_evo_result(make_history())
   first_frame <- function(...) {
-    anim <- plot_pareto_evolution(res, ..., width = 320, height = 200, fps = 2)
+    anim <- plot_pareto_evolution(res, ..., generations = 1L, width = 320,
+                                  height = 200, fps = 2)
     as.integer(magick::image_data(anim[1], channels = "rgb"))
   }
   one_given <- first_frame(y_metric = "sensitivity")

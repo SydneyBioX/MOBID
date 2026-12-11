@@ -1,29 +1,5 @@
 # Tests for OptimizationResult class, fit_panel(), and summarize_solutions()
 
-test_that("get_solution_features accessor works", {
-  solutions_df <- data.frame(
-    solution_id = 1:3,
-    sensitivity = c(0.8, 0.9, 0.85),
-    stringsAsFactors = FALSE
-  )
-  solutions_df$features <- I(list(c("g1", "g2"), c("g1", "g3"), c("g2", "g3")))
-
-  opt <- new(
-    "OptimizationResult",
-    solutions = solutions_df,
-    feature_pool = c("g1", "g2", "g3"),
-    control = list(),
-    training_signature = list(),
-    aggregated_x = NULL,
-    aggregated_y = NULL,
-    aggregated_cohort = NULL
-  )
-
-  expect_equal(get_solution_features(opt, 1), c("g1", "g2"))
-  expect_equal(get_solution_features(opt, 2), c("g1", "g3"))
-  expect_equal(get_solution_features(opt, 3), c("g2", "g3"))
-})
-
 test_that("summarize_solutions returns correct format", {
   solutions_df <- data.frame(
     solution_id = 1:3,

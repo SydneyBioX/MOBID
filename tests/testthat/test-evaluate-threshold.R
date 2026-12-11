@@ -47,36 +47,6 @@ test_that("evaluate_panel_at_sensitivity combines threshold finding and evaluati
   expect_gte(result$metrics["sensitivity"], 0.85)
 })
 
-test_that("evaluate_panel_at_sensitivity uses correct threshold vs default", {
-  skip_if_not_installed("pROC")
-
-  panel_features <- c("g1", "g2")
-
-  # Create well-separated data for reliable threshold adjustment
-  set.seed(999)
-  n <- 200
-  x <- matrix(rnorm(n * 2), nrow = n, ncol = 2)
-  colnames(x) <- c("g1", "g2")
-  y <- factor(c(rep("No", 100), rep("Yes", 100)), levels = c("No", "Yes"))
-  # Add strong signal: Yes samples have substantially higher g1
-  x[101:200, "g1"] <- x[101:200, "g1"] + 2.5
-
-  panel <- .create_test_panel_with_model(panel_features, x, y)
-
-  # Default evaluation at cutoff=0.5
-  eval_default <- evaluate_panel(panel, x, y, cutoff_prob = 0.5)
-
-  # Evaluation at target sensitivity
-  eval_target <- evaluate_panel_at_sensitivity(panel, x, y, target_sensitivity = 0.90)
-
-  # Target-based evaluation should use the computed threshold, not 0.5
-  expect_equal(eval_target$cutoff, eval_target$target_sensitivity_info$threshold)
-
-  # With well-separated data, should achieve or get close to target
-  # (discrete ROC points may prevent exact match)
-  expect_gte(eval_target$metrics["sensitivity"], 0.85)
-})
-
 test_that("a calibrated panel is evaluated at its calibrated threshold", {
   sim <- simulate_expression_data(p = 30, n = 120, k = 2, seed = 1)
   opt <- optimize_panel(

@@ -22,6 +22,7 @@ test_that("num_features objective allows variable panel sizes", {
     max_features = 8,
     feature_pool = colnames(x),
     feature_transform = "none",
+    regularized = FALSE,
     nsga_control = list(popSize = 16, maxiter = 15)
   )
 
@@ -29,9 +30,10 @@ test_that("num_features objective allows variable panel sizes", {
   sols <- solutions(res)
   nf_values <- sols$num_features
 
-  # All sizes should be between 2 (min for regularized) and max_features
-  expect_true(all(nf_values >= 2),
-              info = paste("Some panel sizes < 2:", paste(nf_values[nf_values < 2], collapse = ", ")))
+  # Without regularisation a panel may hold one feature (the floor for
+  # regularised fits is tested on .min_features_required() directly)
+  expect_true(all(nf_values >= 1),
+              info = paste("Some panel sizes < 1:", paste(nf_values[nf_values < 1], collapse = ", ")))
   expect_true(all(nf_values <= 8),
               info = paste("Some panel sizes > 8:", paste(nf_values[nf_values > 8], collapse = ", ")))
 
@@ -61,6 +63,7 @@ test_that("all Pareto solutions have consistent feature counts", {
     objectives = define_objectives(metrics = c("sensitivity", "num_features")),
     max_features = 4,
     feature_transform = "none",
+    regularized = FALSE,
     nsga_control = list(popSize = 12, maxiter = 5)
   )
 
@@ -75,27 +78,6 @@ test_that("all Pareto solutions have consistent feature counts", {
       info = paste("Solution", i, "base feature count mismatch:",
                    "stored =", stored_count, "actual =", length(base_feats))
     )
-  }
-})
-
-test_that(".generate_sparse_suggestions creates diverse panel sizes", {
-  set.seed(123)
-  suggestions <- MOBID:::.generate_sparse_suggestions(
-    n_features = 20,
-    n_suggestions = 10,
-    min_features = 2,
-    max_features = 15
-  )
-
-  # All values should be in [0, 1]
-  expect_true(all(suggestions >= 0 & suggestions <= 1))
-
-  # Each row should have a mix of high and low values
-  for (i in seq_len(nrow(suggestions))) {
-    high_weights <- sum(suggestions[i, ] > 0.5)
-    low_weights <- sum(suggestions[i, ] < 0.5)
-    expect_true(high_weights >= 2)
-    expect_true(low_weights >= 1)
   }
 })
 

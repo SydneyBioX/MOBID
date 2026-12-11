@@ -78,11 +78,6 @@ test_that("an infeasible panel is never on the front", {
   expect_true(all(is.na(built$archive$auc[!built$archive$feasible])))
   expect_identical(nrow(built$front), 1L)
   expect_identical(built$front$base_features[[1]], c("A", "C"))
-})
-
-test_that("a single scored panel is its own front", {
-  built <- front_of(list(scored(c("A", "B"), 0.70)))
-  expect_identical(built$front$solution_id, 1L)
   expect_equal(built$front$auc, 0.70)
 })
 
@@ -232,6 +227,7 @@ test_that("a custom objective that returns NaN is named in the error", {
     optimize_panel(
       dat$x_list, dat$y_list,
       objectives = define_objectives(c("always_nan", "num_features")),
+      max_features = 3, feature_transform = "none", regularized = FALSE,
       algorithm = "NSGA-II",
       nsga_control = list(popSize = 12, maxiter = 2),
       seed = 1

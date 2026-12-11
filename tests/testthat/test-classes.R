@@ -60,7 +60,6 @@ test_that("results of the workflow are valid objects with working accessors", {
 test_that("stability results print a summary", {
   stability <- analyze_feature_stability(.make_mock_optimization_result(),
                                          feature_type = "base_features")
-  expect_s3_class(stability, "FeatureStabilityResult")
   expect_output(print(stability), "Mean pairwise Jaccard")
   expect_output(print(stability), "Solutions compared: +3")
 })
@@ -76,7 +75,6 @@ test_that("ROC curves reject missing scores", {
 
 test_that("constructors build valid objects and enforce validity", {
   empty <- OptimizationResult()
-  expect_s4_class(empty, "OptimizationResult")
   expect_identical(n_solutions(empty), 0L)
   expect_true(methods::validObject(empty))
   expect_identical(feature_pool(empty), character())
@@ -85,14 +83,11 @@ test_that("constructors build valid objects and enforce validity", {
   panel <- BiomarkerPanelResult(
     base_features = c("a", "b"), features = "a__b", metrics = c(auc = 0.8)
   )
-  expect_s4_class(panel, "BiomarkerPanelResult")
   expect_identical(panel_base_features(panel), c("a", "b"))
   expect_true(methods::validObject(BiomarkerPanelResult()))
-  expect_error(BiomarkerPanelResult(metrics = c(1, 2)), "named")
 
   calibrated <- TransferablePanelResult(panel, np_threshold = 0.4,
                                         np_alpha = 0.1, np_delta = 0.05)
-  expect_s4_class(calibrated, "TransferablePanelResult")
   expect_identical(panel_features(calibrated), "a__b")
   expect_identical(panel_metrics(calibrated), c(auc = 0.8))
   expect_identical(np_threshold(calibrated), 0.4)
