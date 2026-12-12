@@ -80,8 +80,9 @@ test_that("metric_cohort_leakage uses adjusted R-squared", {
   scores <- runif(n)
 
   leak <- metric_cohort_leakage(truth, scores, cohort = cohort)
-  # Random scores + adjusted R2 should be near 0 (not inflated)
-  expect_lte(leak, 0.25)
+  # Adjusted R2 is negative in both classes (-0.054 and -0.119) and clamps to
+  # exactly 0; unadjusted R2 would report 0.112.
+  expect_identical(leak, 0)
 })
 
 

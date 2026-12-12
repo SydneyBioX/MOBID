@@ -22,9 +22,14 @@ test_that("hypervolume matches a hand-computed 2D value", {
   skip_if_not_installed("emoa")
 
   pts <- rbind(c(0.9, 0.7), c(0.8, 0.85), c(0.6, 0.9))
-  res <- make_opt_result(pts, c(sensitivity = "maximize", specificity = "maximize"))
+  dirs <- c(sensitivity = "maximize", specificity = "maximize")
 
-  hv <- hypervolume(res, ref = c(0.5, 0.5))
+  # Two points: 0.4 * 0.2 + 0.3 * 0.15 = 0.125
+  hv_base <- hypervolume(make_opt_result(pts[1:2, ], dirs), ref = c(0.5, 0.5))
+  expect_equal(as.numeric(hv_base), 0.125, tolerance = 1e-9)
+
+  # The non-dominated third point adds 0.1 * 0.05: the volume strictly grows
+  hv <- hypervolume(make_opt_result(pts, dirs), ref = c(0.5, 0.5))
   expect_equal(as.numeric(hv), 0.13, tolerance = 1e-9)
 })
 
@@ -45,31 +50,18 @@ test_that("hypervolume handles mixed maximize/minimize directions", {
   expect_equal(as.numeric(hv_user), 0.42, tolerance = 1e-9)
 })
 
-test_that("hypervolume strictly increases with a new non-dominated point", {
-  skip_if_not_installed("emoa")
-
-  base <- rbind(c(0.9, 0.7), c(0.8, 0.85))
-  augmented <- rbind(base, c(0.6, 0.9))
-  dirs <- c(sensitivity = "maximize", specificity = "maximize")
-
-  hv_base <- hypervolume(make_opt_result(base, dirs), ref = c(0.5, 0.5))
-  hv_aug  <- hypervolume(make_opt_result(augmented, dirs), ref = c(0.5, 0.5))
-
-  expect_gt(as.numeric(hv_aug), as.numeric(hv_base))
-})
-
-test_that("hypervolume auto reference yields a finite, positive value", {
+test_that("hypervolume auto reference is the nadir shifted by ref_buffer * range", {
   skip_if_not_installed("emoa")
 
   pts <- rbind(c(0.9, 0.7), c(0.8, 0.85), c(0.6, 0.9))
   res <- make_opt_result(pts, c(sensitivity = "maximize", specificity = "maximize"))
 
   hv <- hypervolume(res, ref_buffer = 0.1)
-  expect_true(is.finite(hv))
-  expect_gt(as.numeric(hv), 0)
-  ref <- attr(hv, "ref")
-  expect_lt(ref[["sensitivity"]], min(pts[, 1]))
-  expect_lt(ref[["specificity"]], min(pts[, 2]))
+  # Reference: 0.6 - 0.1 * 0.3 = 0.57 and 0.7 - 0.1 * 0.2 = 0.68
+  expect_equal(attr(hv, "ref"), c(sensitivity = 0.57, specificity = 0.68),
+               tolerance = 1e-9)
+  # 0.33 * 0.02 + 0.23 * 0.15 + 0.03 * 0.05 = 0.0426
+  expect_equal(as.numeric(hv), 0.0426, tolerance = 1e-9)
 })
 
 test_that("hypervolume_history walks generations and is non-decreasing for typical fronts", {
