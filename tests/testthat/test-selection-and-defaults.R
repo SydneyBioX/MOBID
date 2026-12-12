@@ -55,7 +55,8 @@ test_that("fit_panel() checks that x, y and cohort belong together", {
   y <- unlist(sim$y_list)
   expect_error(fit_panel(result, solution_id = id, x = x), "Supply both")
   expect_error(fit_panel(result, solution_id = id, y = y), "Supply both")
-  expect_error(fit_panel(result, solution_id = id, x = x, y = y[-1]))
+  expect_error(fit_panel(result, solution_id = id, x = x, y = y[-1]),
+               "`x` has 60 samples but `y` has 59 values.", fixed = TRUE)
 })
 
 test_that("partially measured features are imputed with their own median", {
@@ -143,47 +144,57 @@ test_that("maxP requires evidence in every cohort", {
 test_that("cohort combination treats up- and down-regulation alike", {
   set.seed(21)
   n_genes <- 2000
+  methods <- c("OSP", "Stouffer", "Fisher", "maxP")
+  genes <- sprintf("g%04d", seq_len(n_genes))
+  effect <- seq(4, 12, length.out = 30)
+  down <- genes[1:30]
+  up <- genes[31:60]
+  # One combined p-value vector per cohort count and method, named e.g.
+  # "8/maxP"; each t matrix is drawn once and shared by the four methods
+  combined <- list()
   for (n_cohorts in c(3L, 8L)) {
     t_matrix <- matrix(rnorm(n_genes * n_cohorts), ncol = n_cohorts,
-                       dimnames = list(sprintf("g%04d", seq_len(n_genes)), NULL))
-    effect <- seq(4, 12, length.out = 30)
-    down <- rownames(t_matrix)[1:30]
-    up <- rownames(t_matrix)[31:60]
+                       dimnames = list(genes, NULL))
     t_matrix[down, ] <- t_matrix[down, ] - effect
     t_matrix[up, ] <- t_matrix[up, ] + effect
-
-    for (method in c("OSP", "Stouffer", "Fisher", "maxP")) {
-      combined <- .aggregate_de_pvalues(t_matrix, method)
-      top <- names(combined)[1:60]
-      expect_setequal(top, c(down, up))
-      # Equal graded effects in both directions: the top half is balanced
-      n_down_top <- sum(names(combined)[1:30] %in% down)
-      expect_gte(n_down_top, 12)
-      expect_lte(n_down_top, 18)
-      expect_true(all(combined > 0 & combined <= 1))
-      expect_false(is.unsorted(combined))
+    for (method in methods) {
+      combined[[paste0(n_cohorts, "/", method)]] <-
+        .aggregate_de_pvalues(t_matrix, method)
     }
   }
+  failing <- function(ok) paste(names(ok)[!ok], collapse = ", ")
+
+  top_ok <- vapply(combined, function(p) setequal(names(p)[1:60], c(down, up)),
+                   logical(1))
+  expect_true(all(top_ok), info = failing(top_ok))
+  # Equal graded effects in both directions: the top half is balanced
+  n_down_top <- vapply(combined, function(p) sum(names(p)[1:30] %in% down),
+                       integer(1))
+  balanced <- n_down_top >= 12 & n_down_top <= 18
+  expect_true(all(balanced), info = failing(balanced))
+  in_range <- vapply(combined, function(p) all(p > 0 & p <= 1), logical(1))
+  expect_true(all(in_range), info = failing(in_range))
+  sorted <- !vapply(combined, is.unsorted, logical(1))
+  expect_true(all(sorted), info = failing(sorted))
 
   # Mirroring the data mirrors nothing in the ranking
   t_small <- matrix(rnorm(300), ncol = 3,
                     dimnames = list(sprintf("g%03d", 1:100), NULL))
-  for (method in c("OSP", "Stouffer", "Fisher", "maxP")) {
-    expect_equal(
-      .aggregate_de_pvalues(-t_small, method)[rownames(t_small)],
-      .aggregate_de_pvalues(t_small, method)[rownames(t_small)]
-    )
-  }
+  expect_equal(
+    lapply(setNames(nm = methods), function(method)
+      .aggregate_de_pvalues(-t_small, method)[rownames(t_small)]),
+    lapply(setNames(nm = methods), function(method)
+      .aggregate_de_pvalues(t_small, method)[rownames(t_small)])
+  )
 })
 
 test_that("transferable selection works with one cohort", {
   sim <- simulate_expression_data(p = 40, n = 60, k = 1, seed = 14)
   selected <- select_transferable_features(sim$x_list, sim$y_list,
                                            n_features = 5)
-  features <- if (is.list(selected)) selected$features else selected
-  expect_type(features, "character")
-  expect_gt(length(features), 0L)
-  expect_false(anyNA(features))
+  expect_type(selected$features, "character")
+  expect_length(selected$features, 5L)
+  expect_false(anyNA(selected$features))
 })
 
 test_that("feature matrices are validated on extraction", {
