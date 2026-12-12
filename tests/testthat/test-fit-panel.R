@@ -117,6 +117,7 @@ test_that("fit_panel with regularized = TRUE produces cv.glmnet model", {
   # cv.glmnet model; cv.glmnet needs a solution with at least two features.
   solutions <- summarize_solutions(opt)
   sid <- solutions$solution_id[solutions$n_features >= 2L][1L]
+  expect_false(is.na(sid), info = "the shared search has no panel of two or more features")
   panel <- fit_panel(opt, solution_id = sid, regularized = TRUE)
   expect_s3_class(panel@model, "cv.glmnet")
 

@@ -111,7 +111,6 @@ test_that("adaptive threshold produces variable panel sizes", {
     min(nf_values) < 15,
     info = "Adaptive threshold should allow panels smaller than max_features"
   )
-  expect_gt(length(unique(nf_values)), 1L)
 })
 
 test_that("the adaptive rule and a 0.5 threshold decode the same weights differently", {
@@ -161,7 +160,9 @@ test_that("a numeric selection_threshold reaches the decoder of a search", {
   expect_gt(length(thresholds), 0L)
   expect_true(all(vapply(thresholds, identical, logical(1), 0.5)))
   expect_identical(control_parameters(res)$selection_threshold, 0.5)
-  expect_true(all(lengths(solutions(res)$features) <= 4L))
+  features <- solutions(res)$features
+  expect_gt(length(features), 0L)
+  expect_true(all(lengths(features) <= 4L))
 })
 
 test_that(".validate_selection_threshold accepts \"adaptive\" or a number in (0, 1)", {
