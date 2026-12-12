@@ -23,3 +23,17 @@ Retrieve the metrics summary from a \code{BiomarkerPanelResult} object.
 \item \code{panel_metrics(BiomarkerPanelResult)}: Return the named metrics vector.
 
 }}
+\examples{
+sim <- simulate_expression_data(p = 30, n = 40, k = 2, seed = 1)
+opt <- optimize_panel(
+    sim$x_list, sim$y_list,
+    objectives = define_objectives(c("auc", "num_features")),
+    max_features = 4, feature_transform = "none", regularized = FALSE,
+    algorithm = "NSGA-II", nsga_control = list(popSize = 12, maxiter = 3),
+    seed = 1
+)
+panel <- fit_panel(opt, solution_id = 1)
+
+# Objective values of this panel as estimated during the search
+panel_metrics(panel)
+}

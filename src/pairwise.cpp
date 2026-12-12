@@ -1,4 +1,6 @@
 #include <Rcpp.h>
+#include <climits>
+#include <string>
 using namespace Rcpp;
 
 //' @title Compute pairwise difference between matrix columns (C++)
@@ -40,33 +42,3 @@ using namespace Rcpp;
    colnames(result) = result_names;
    return result;
  }
-
-//' @title Compute differences relative to a reference column (C++)
-//' @param x A numeric matrix (excluding reference column)
-//' @param ref_col The reference column vector
-//' @param ref_name Name of the reference feature
-//' @param other_names Names of other columns
-//' @return A matrix of differences (other - ref)
-//' @noRd
-// [[Rcpp::export(.reference_diff_cpp)]]
-NumericMatrix reference_diff_cpp(NumericMatrix x, NumericVector ref_col,
-                                 String ref_name, CharacterVector other_names) {
-  int n = x.nrow();
-  int p = x.ncol();
-
-  NumericMatrix result(n, p);
-  CharacterVector result_names(p);
-
-  std::string ref_str = ref_name;
-
-  for (int j = 0; j < p; j++) {
-    for (int i = 0; i < n; i++) {
-      result(i, j) = x(i, j) - ref_col[i];
-    }
-    std::string other_str = Rcpp::as<std::string>(other_names[j]);
-    result_names[j] = other_str + "--" + ref_str;
-  }
-
-  colnames(result) = result_names;
-  return result;
-}

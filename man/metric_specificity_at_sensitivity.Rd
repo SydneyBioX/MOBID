@@ -35,20 +35,15 @@ applications where a minimum sensitivity is mandatory, and we want to
 know the best achievable specificity at that operating point.
 }
 \details{
-Uses \code{\link[pROC:coords]{pROC::coords()}} to find the operating point on the ROC curve
-corresponding to the target sensitivity, then returns the specificity
-at that point. If the exact target sensitivity cannot be achieved,
-pROC interpolates to the nearest achievable point.
+The value is the specificity of the largest threshold whose sensitivity
+on these samples is at least \code{target_sensitivity}, so it is an operating
+point a real threshold attains (no interpolation between ROC points). With
+few positive samples the result moves in steps: at a target of 0.9 and 12
+positives, the threshold is the score of the 11th-highest positive.
 
-Degenerate inputs (a single-class subset, or a \code{coords()} call that yields
-nothing usable) return \code{0} — the worst achievable value — rather than
-erroring or returning \code{NA_real_}. This keeps the metric safe to use
-directly as an NSGA objective: an error would abort the whole run, and an
-\code{NA} is mapped to the \code{1e6} infeasibility penalty, which conflates
-degeneracy with constraint violation, distorts NSGA-III normalization, and
-still surfaces as \code{NA} in post-hoc solution re-evaluation. Argument errors
-(missing \code{scores}, out-of-range \code{target_sensitivity}) still signal an
-error.
+A single-class input returns \code{0}, the worst achievable value, rather than
+an error or \code{NA}, so the metric can be used directly as a search
+objective.
 }
 \examples{
 truth <- factor(c(rep("No", 50), rep("Yes", 50)), levels = c("No", "Yes"))

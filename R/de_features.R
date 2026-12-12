@@ -4,6 +4,7 @@
 #' downstream optimization and ratio-construction workflows.
 #'
 #' @name de_features
+#' @noRd
 NULL
 
 #' Select Top Differentially Expressed Features
@@ -16,20 +17,57 @@ NULL
 #' @param x_list A matrix-like object, `SummarizedExperiment`, or list of such
 #'   objects. Rows represent samples and columns represent features. When a list
 #'   is supplied each element is treated as an independent cohort.
-#' @param y_list A binary response aligned with `x_list`. Must be a factor with
-#'   levels `c("No", "Yes")`. Provide a list when `x_list` is a list.
+#' @param y_list A binary response aligned with `x_list` (see
+#'   [ensure_binary_response()]), or a list of responses when `x_list` is a
+#'   list. For `SummarizedExperiment` inputs it may instead name a column of
+#'   `colData()`.
 #' @param contrast Optional contrast string (or list of strings) passed to
 #'   [limma::makeContrasts()]. Defaults to `"Yes-No"` to align with
 #'   [ensure_binary_response()].
 #' @param n_features Number of features to return after ranking (default `50`).
-#' @param combination_method Method for combining cohort-specific z-scores.
-#'   One of `"OSP"`, `"Stouffer"`, `"Fisher"`, or `"maxP"`.
+#' @param combination_method Method for combining the cohort-specific
+#'   z-scores: `"OSP"` (Pearson's method on one-sided p-values, the default),
+#'   `"Stouffer"` (sum of z-scores), `"Fisher"`, or `"maxP"` (Wilkinson's
+#'   maximum-p rule, which requires evidence in every cohort because the
+#'   weakest cohort decides).
 #' @param assay For `SummarizedExperiment` inputs, the assay name or index to
 #'   extract prior to modelling.
 #' @return Character vector of feature identifiers ordered by significance.
+#' @details
+#' Within each cohort the moderated t-statistics are converted to rank-based
+#' z-scores before they are combined. The combined values therefore order
+#' the features but are not calibrated p-values, and every cohort carries
+#' the same weight whatever its size.
+#'
+#' Every combination rule is a one-sided test. It is applied once for
+#' "higher in cases" and once for "lower in cases", and a feature is ranked
+#' by the smaller of the two results, so a feature that is consistently lower
+#' in cases ranks exactly as high as one that is consistently higher by the
+#' same amount.
+#' @section Input scale:
+#' Features are assumed to be on a log scale with roughly constant variance
+#' (for example log2 CPM, RMA values or log intensities). Raw counts should
+#' be transformed first.
+#' @section Selection bias:
+#' This function uses the outcome labels. If the feature pool is chosen from
+#' all samples and panels are then cross-validated on those same samples, the
+#' performance estimates are optimistic, because the left-out folds have
+#' already influenced which features are in the pool; on pure noise such a
+#' pipeline reports cross-validated AUCs around 0.8. Select features on
+#' training samples only, and keep a test set (ideally a whole cohort) that
+#' neither feature selection nor [optimize_panel()] sees. Report performance
+#' on that test set.
 #' @seealso [select_transferable_features()], [select_discriminative_features()],
 #'   [select_ruv_features()]
 #' @export
+#' @examples
+#' sim <- simulate_expression_data(p = 300, n = 40, k = 3, seed = 1)
+#'
+#' # Rank features on the first two cohorts; keep the third for testing
+#' pool <- select_de_features(sim$x_list[1:2], sim$y_list[1:2],
+#'                            n_features = 20)
+#' head(pool)
+#' sum(pool %in% sim$metadata$informative_genes)
 #'
 #' @importFrom stats model.matrix pnorm qnorm weighted.mean sd
 #' @importFrom limma lmFit makeContrasts contrasts.fit eBayes topTable
@@ -74,13 +112,15 @@ select_de_features <- function(x_list,
 #' @param y_list A binary response aligned with `x_list`.
 #' @param contrast Optional contrast string or list of strings.
 #' @param assay For `SummarizedExperiment` inputs, the assay name or index.
+#' @param caller Name of the exported function, used in error messages.
 #' @return A list with `t_matrix`, `se_matrix`, `feature_names`, and
 #'   `cohort_names`.
 #' @noRd
 .compute_limma_statistics <- function(x_list,
                                       y_list,
                                       contrast = NULL,
-                                      assay = NULL) {
+                                      assay = NULL,
+                                      caller = "select_de_features") {
   # Union alignment: a feature present in only some cohorts is still modelled
   # where it exists and padded with NA elsewhere, so partially-overlapping
   # cohorts still contribute evidence to the meta-analysis.
@@ -94,6 +134,7 @@ select_de_features <- function(x_list,
   responses <- prepared$responses
   cohort_names <- prepared$cohort_names
   feature_names <- prepared$feature_names
+  .require_classes_per_cohort(responses, cohort_names, caller)
 
   t_list <- vector("list", length(matrices))
   se_list <- vector("list", length(matrices))

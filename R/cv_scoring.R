@@ -16,10 +16,15 @@ NULL
 #' identical across those sites: `nfolds` is `min(5, max(3, floor(n / 5)))`,
 #' so small panels never drop below 3 folds and large ones never exceed 5.
 #'
+#' The inner folds are assigned systematically within each class (see
+#' `.systematic_foldid()`), not drawn at random. The fit is therefore a
+#' deterministic function of its inputs: scoring the same panel twice gives
+#' the same value, and fitting consumes no random numbers.
+#'
 #' Errors propagate; callers needing a softer failure wrap the call in their
 #' own `tryCatch()`.
 #'
-#' @param x Numeric design matrix (samples x predictors), with cohort dummies
+#' @param x Numeric design matrix (samples x predictors), with cohort columns
 #'   already appended if the caller uses them.
 #' @param y Integer 0/1 response aligned with the rows of `x`.
 #' @param alpha Elastic net mixing parameter (0 = ridge, 1 = lasso).
@@ -32,31 +37,53 @@ NULL
     y = y,
     family = "binomial",
     alpha = alpha,
-    nfolds = nfolds,
+    foldid = .systematic_foldid(y, nfolds),
     type.measure = "deviance"
   )
 }
 
-#' Create Stratified Folds for Cross-Validation
+#' Systematic Class-Stratified Fold Assignment
 #'
-#' Creates class-aware fold assignments that maintain class balance within each fold.
+#' Assigns folds `1, 2, ..., k, 1, 2, ...` down the rows of each class in
+#' turn, continuing the cycle from one class to the next so fold sizes differ
+#' by at most one. No random numbers are used.
 #'
-#' @param y Factor response variable.
+#' @param y Response vector (any type with a small number of distinct values).
 #' @param k Number of folds.
 #' @return Integer vector of fold assignments (1 to k).
 #' @noRd
-.create_stratified_folds <- function(y, k) {
+.systematic_foldid <- function(y, k) {
+  ord <- order(y, seq_along(y))
+  foldid <- integer(length(y))
+  foldid[ord] <- rep_len(seq_len(k), length(y))
+  foldid
+}
 
-  n <- length(y)
-  fold_ids <- integer(n)
-
-  # Shuffle within each class
-  for (level in levels(y)) {
-    idx <- which(y == level)
-    shuffled <- sample(idx)
-    fold_ids[shuffled] <- rep(seq_len(k), length.out = length(shuffled))
+#' Create Stratified Folds for Cross-Validation
+#'
+#' Creates random fold assignments that keep the class balance, and the
+#' cohort balance when `cohort` is supplied, in every fold. Samples are
+#' shuffled within each cohort-by-class stratum and folds are then dealt out
+#' in sequence across the strata, so a small cohort is spread over as many
+#' folds as it has samples instead of landing in a single test fold.
+#'
+#' @param y Factor response variable.
+#' @param k Number of folds.
+#' @param cohort Optional cohort labels.
+#' @return Integer vector of fold assignments (1 to k).
+#' @noRd
+.create_stratified_folds <- function(y, k, cohort = NULL) {
+  strata <- if (is.null(cohort)) {
+    factor(y)
+  } else {
+    interaction(factor(cohort), factor(y), drop = TRUE)
   }
-
+  dealt <- unlist(lapply(levels(strata), function(level) {
+    idx <- which(strata == level)
+    idx[sample.int(length(idx))]
+  }), use.names = FALSE)
+  fold_ids <- integer(length(y))
+  fold_ids[dealt] <- rep_len(seq_len(k), length(dealt))
   fold_ids
 }
 
@@ -186,19 +213,18 @@ NULL
     y_train_vec <- as.integer(y_train) - 1L
     x_test_mat <- as.matrix(x_test)
 
-    # Add cohort dummies if provided and has multiple levels
-    if (!is.null(cohort) && length(unique(cohort[train_idx])) > 1L) {
-      cohort_train <- factor(cohort[train_idx])
-      cohort_test <- factor(cohort[test_idx], levels = levels(cohort_train))
-
-      cohort_dummies_train <- stats::model.matrix(~ cohort_train - 1)[, -1, drop = FALSE]
-      cohort_dummies_test <- stats::model.matrix(~ cohort_test - 1)[, -1, drop = FALSE]
-
-      if (ncol(cohort_dummies_train) > 0L) {
-        colnames(cohort_dummies_train) <- paste0(".cohort_", seq_len(ncol(cohort_dummies_train)))
-        colnames(cohort_dummies_test) <- colnames(cohort_dummies_train)
-        x_train_mat <- cbind(x_train_mat, cohort_dummies_train)
-        x_test_mat <- cbind(x_test_mat, cohort_dummies_test)
+    # Add cohort indicator columns if there are several training cohorts.
+    # Test samples from a cohort absent from the training fold get zeros.
+    if (!is.null(cohort)) {
+      cohort_levels <- levels(factor(cohort[train_idx]))
+      cohort_train <- .cohort_design_columns(cohort[train_idx], cohort_levels,
+                                             "onehot")
+      if (!is.null(cohort_train)) {
+        x_train_mat <- cbind(x_train_mat, cohort_train)
+        x_test_mat <- cbind(
+          x_test_mat,
+          .cohort_design_columns(cohort[test_idx], cohort_levels, "onehot")
+        )
       }
     }
 
@@ -310,13 +336,12 @@ NULL
     x_mat <- as.matrix(x_selected)
     y_vec <- as.integer(truth) - 1L
 
-    # Add cohort dummies if provided
-    if (!is.null(cohort) && length(unique(cohort)) > 1L) {
-      cohort_dummies <- stats::model.matrix(~ factor(cohort) - 1)[, -1, drop = FALSE]
-      if (ncol(cohort_dummies) > 0L) {
-        colnames(cohort_dummies) <- paste0(".cohort_", seq_len(ncol(cohort_dummies)))
-        x_mat <- cbind(x_mat, cohort_dummies)
-      }
+    # Add cohort indicator columns if there are several cohorts
+    if (!is.null(cohort)) {
+      x_mat <- cbind(
+        x_mat,
+        .cohort_design_columns(cohort, levels(factor(cohort)), "onehot")
+      )
     }
 
     fit <- .fit_binomial_glmnet(x_mat, y_vec, alpha)

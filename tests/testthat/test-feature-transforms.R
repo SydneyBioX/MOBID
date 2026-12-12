@@ -7,7 +7,6 @@
 transform_none <- MOBID:::transform_none
 transform_pairwise_ratios <- MOBID:::transform_pairwise_ratios
 transform_pairwise_log_ratios <- MOBID:::transform_pairwise_log_ratios
-transform_reference_norm <- MOBID:::transform_reference_norm
 
 test_that("register_feature_transform adds new transforms", {
   custom_transform <- function(x) x * 2
@@ -27,25 +26,22 @@ test_that("transform_none returns input unchanged", {
   expect_identical(result, x)
 })
 
-test_that("transform_pairwise_ratios calls pairwise_col_diff", {
+test_that("transform_pairwise_ratios differences every pair of columns", {
   x <- matrix(c(10, 20, 30, 40, 50, 60), nrow = 3, ncol = 2)
   colnames(x) <- c("A", "B")
   result <- transform_pairwise_ratios(x)
 
   expect_equal(ncol(result), 1)
   expect_equal(result[, 1], x[, "A"] - x[, "B"])
+
+  # p = 4 gives all choose(4, 2) pairs, in order
+  x4 <- matrix(1:12, nrow = 3, ncol = 4)
+  colnames(x4) <- c("A", "B", "C", "D")
+  expect_identical(colnames(transform_pairwise_ratios(x4)),
+                   c("A--B", "A--C", "A--D", "B--C", "B--D", "C--D"))
 })
 
-test_that("transform_pairwise_ratios generates all pairs", {
-  x <- matrix(1:12, nrow = 3, ncol = 4)
-  colnames(x) <- c("A", "B", "C", "D")
-  result <- transform_pairwise_ratios(x)
-
-  expected_pairs <- 4 * 3 / 2
-  expect_equal(ncol(result), expected_pairs)
-})
-
-test_that("transform_pairwise_log_ratios computes log ratios", {
+test_that("transform_pairwise_log_ratios computes log ratios of every pair", {
   x <- matrix(c(10, 20, 5, 10), nrow = 2, ncol = 2)
   colnames(x) <- c("A", "B")
   result <- transform_pairwise_log_ratios(x)
@@ -53,60 +49,27 @@ test_that("transform_pairwise_log_ratios computes log ratios", {
   expect_equal(ncol(result), 1)
   expect_equal(colnames(result)[1], "A--B")
   expect_equal(result[, 1], log(x[, "A"] / x[, "B"]))
-})
 
-test_that("transform_pairwise_log_ratios generates all pairs", {
-  x <- matrix(abs(rnorm(12)) + 1, nrow = 3, ncol = 4)
-  colnames(x) <- c("A", "B", "C", "D")
-  result <- transform_pairwise_log_ratios(x)
-
-  expected_pairs <- 4 * 3 / 2
-  expect_equal(ncol(result), expected_pairs)
-})
-
-test_that("transform_reference_norm normalizes to reference", {
-  x <- matrix(c(10, 20, 30, 5, 10, 15, 2, 4, 6), nrow = 3, ncol = 3)
-  colnames(x) <- c("A", "B", "Ref")
-  attr(x, "reference_feature") <- "Ref"
-
-  result <- transform_reference_norm(x)
-
-  expect_equal(ncol(result), 2)
-  expect_equal(result[, "A--Ref"], x[, "A"] - x[, "Ref"])
-  expect_equal(result[, "B--Ref"], x[, "B"] - x[, "Ref"])
-})
-
-test_that("transform_reference_norm warns when only reference feature exists", {
-  x <- matrix(1:3, nrow = 3, ncol = 1)
-  colnames(x) <- "Ref"
-  attr(x, "reference_feature") <- "Ref"
-
-  expect_warning(
-    result <- transform_reference_norm(x),
-    "requires at least one non-reference feature"
-  )
-  expect_identical(result, x)
+  # p = 4 gives all choose(4, 2) pairs, in order
+  x4 <- matrix(abs(rnorm(12)) + 1, nrow = 3, ncol = 4)
+  colnames(x4) <- c("A", "B", "C", "D")
+  expect_identical(colnames(transform_pairwise_log_ratios(x4)),
+                   c("A--B", "A--C", "A--D", "B--C", "B--D", "C--D"))
 })
 
 test_that(".apply_feature_transform applies transform to all matrices", {
   mat1 <- matrix(1:6, nrow = 3, ncol = 2)
   colnames(mat1) <- c("A", "B")
-  mat2 <- matrix(7:12, nrow = 3, ncol = 2)
+  # differences unlike mat1's, so each element's values are checked separately
+  mat2 <- matrix(c(7, 9, 12, 1, 2, 3), nrow = 3, ncol = 2)
   colnames(mat2) <- c("A", "B")
 
   result <- .apply_feature_transform(list(mat1, mat2), "pairwise_ratios")
 
   expect_equal(ncol(result[[1]]), 1)
   expect_equal(ncol(result[[2]]), 1)
-})
-
-test_that(".apply_feature_transform works with none transform", {
-  mat <- matrix(1:6, nrow = 3, ncol = 2)
-  colnames(mat) <- c("A", "B")
-
-  result <- .apply_feature_transform(list(mat), "none")
-
-  expect_identical(result[[1]], mat)
+  expect_equal(result[[1]][, 1], mat1[, "A"] - mat1[, "B"])
+  expect_equal(result[[2]][, 1], mat2[, "A"] - mat2[, "B"])
 })
 
 test_that(".apply_feature_transform_single applies transform to single matrix", {
@@ -120,21 +83,17 @@ test_that(".apply_feature_transform_single applies transform to single matrix", 
   expect_equal(result[, 1], x[, "A"] - x[, "B"])
 })
 
-test_that(".apply_feature_transform_single returns unchanged for none", {
+test_that("'none' or a single column is returned unchanged", {
   x <- matrix(1:6, nrow = 3, ncol = 2)
   colnames(x) <- c("A", "B")
 
-  result <- .apply_feature_transform_single(x, "none")
+  # list form goes through the registered 'none' transform
+  expect_identical(.apply_feature_transform(list(x), "none")[[1]], x)
+  # single-matrix form returns early for 'none' ...
+  expect_identical(.apply_feature_transform_single(x, "none"), x)
 
-  expect_identical(result, x)
-})
-
-test_that(".apply_feature_transform_single returns unchanged for single column", {
-  x <- matrix(1:3, nrow = 3, ncol = 1)
-  colnames(x) <- "A"
-
-  # Should return unchanged since pairwise transform needs >= 2 features
-  result <- .apply_feature_transform_single(x, "pairwise_ratios")
-
-  expect_identical(result, x)
+  # ... and for fewer than two columns, as pairwise transforms need >= 2
+  x1 <- matrix(1:3, nrow = 3, ncol = 1)
+  colnames(x1) <- "A"
+  expect_identical(.apply_feature_transform_single(x1, "pairwise_ratios"), x1)
 })

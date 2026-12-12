@@ -63,23 +63,34 @@ ensure_binary_response <- function(y, positive = NULL, negative = NULL) {
   }
 
   # Fall back to assigning remaining levels when heuristics are inconclusive.
+  # Labels outside the built-in vocabulary. Their role is never guessed from
+  # the order in which they appear in the data, because that order can differ
+  # between cohorts and would silently flip the classes.
   unresolved <- setdiff(unique_tokens, c(positive, negative))
-  used_fallback <- FALSE
   if (length(unresolved)) {
-    if (length(unresolved) > 2) {
-      stop("Unable to determine binary class mapping for values: ",
-           paste(sort(unique(trimws(y_chr[ tokens %in% unresolved ]))), collapse = ", "),
-           call. = FALSE)
+    original <- sort(unique(trimws(y_chr[tokens %in% unresolved])))
+    if (is.numeric(y)) {
+      stop("Numeric `y` must be coded 0 (negative) and 1 (positive); found: ",
+           paste(original, collapse = ", "), ".", call. = FALSE)
     }
-    if (!length(negative)) {
-      negative <- unresolved[1]
-      unresolved <- setdiff(unresolved, negative)
-      used_fallback <- TRUE
-    }
-    if (length(unresolved) && !length(positive)) {
-      positive <- unresolved[1]
-      unresolved <- setdiff(unresolved, positive)
-      used_fallback <- TRUE
+    if (!length(positive) && !length(negative)) {
+      level_tokens <- if (is.factor(y)) tolower(trimws(levels(y))) else NULL
+      if (length(level_tokens) == 2L && all(unresolved %in% level_tokens)) {
+        # Like glm(): the first factor level is the reference (negative).
+        negative <- level_tokens[[1L]]
+        positive <- level_tokens[[2L]]
+      } else {
+        stop(
+          "Cannot tell which of ", paste(sQuote(original), collapse = " and "),
+          " is the positive class. Supply `positive`, or pass a factor whose ",
+          "second level is the positive class.",
+          call. = FALSE
+        )
+      }
+    } else if (length(unresolved) == 1L && !length(negative)) {
+      negative <- unresolved
+    } else if (length(unresolved) == 1L && !length(positive)) {
+      positive <- unresolved
     }
   }
 
@@ -94,16 +105,6 @@ ensure_binary_response <- function(y, positive = NULL, negative = NULL) {
   mapped <- rep(NA_character_, length(tokens))
   mapped[tokens %in% positive] <- "Yes"
   mapped[tokens %in% negative] <- "No"
-
-  if (used_fallback) {
-    warning(
-      "Unable to infer positive/negative classes from values. ",
-      "Coercing ", sQuote(negative[1]), " to 'No' and ",
-      sQuote(positive[1]), " to 'Yes'. ",
-      "Supply `positive`/`negative` to override.",
-      call. = FALSE
-    )
-  }
 
   unmapped <- which(!is.na(tokens) & is.na(mapped))
   if (length(unmapped)) {
@@ -137,6 +138,35 @@ ensure_binary_response <- function(y, positive = NULL, negative = NULL) {
     stop(msg, call. = FALSE)
   }
   as.integer(x)
+}
+
+#' Validate the Evaluation Budget
+#'
+#' `NULL` and `Inf` both mean that the search is not limited. Anything else
+#' has to be a whole number that fits in an integer; a fraction is rejected
+#' rather than truncated, so that `max_evaluations = 0.5` does not become a
+#' budget of zero.
+#'
+#' @param max_evaluations The value to validate.
+#' @return `NULL` or an integer.
+#' @noRd
+.validate_max_evaluations <- function(max_evaluations) {
+  if (is.null(max_evaluations)) {
+    return(NULL)
+  }
+  scalar <- is.numeric(max_evaluations) && length(max_evaluations) == 1L &&
+    !is.na(max_evaluations)
+  if (scalar && max_evaluations == Inf) {
+    return(NULL)
+  }
+  if (!scalar || max_evaluations < 1 ||
+      max_evaluations != floor(max_evaluations) ||
+      max_evaluations > .Machine$integer.max) {
+    stop("`max_evaluations` must be NULL or Inf (no limit), or a positive ",
+         "whole number no larger than ", .Machine$integer.max, ".",
+         call. = FALSE)
+  }
+  as.integer(max_evaluations)
 }
 
 #' Validate a Numeric Scalar in the Unit Interval
@@ -188,8 +218,11 @@ ensure_binary_response <- function(y, positive = NULL, negative = NULL) {
 #' @noRd
 .validate_selection_threshold <- function(selection_threshold) {
   if (!identical(selection_threshold, "adaptive")) {
-    st <- suppressWarnings(as.numeric(selection_threshold))
-    if (is.na(st) || st <= 0 || st >= 1) {
+    valid <- is.numeric(selection_threshold) &&
+      length(selection_threshold) == 1L &&
+      !is.na(selection_threshold) &&
+      selection_threshold > 0 && selection_threshold < 1
+    if (!valid) {
       stop(
         "`selection_threshold` must be \"adaptive\" or a numeric value in (0, 1).",
         call. = FALSE

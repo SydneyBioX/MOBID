@@ -5,6 +5,7 @@
 #' keep the main orchestration function readable.
 #'
 #' @name fitness_validation
+#' @noRd
 NULL
 
 #' Create Validation-Based Fitness Function (Base-Feature-First)
@@ -60,7 +61,7 @@ NULL
     .prepare_glm_design_terms(
       cohort_train = train_cohort,
       cohort_new = val_cohort,
-      predict_cohort = "reference"
+      predict_cohort = "average"
     )
   } else {
     NULL
@@ -93,7 +94,7 @@ NULL
             x_new = x_val_sel,
             cohort_train = train_cohort,
             cohort_new = val_cohort,
-            predict_cohort = "reference",
+            predict_cohort = "average",
             design_terms = glm_design_terms
           )
         }
@@ -122,11 +123,10 @@ NULL
       },
       error = function(e) {
         stop(
-          "Candidate evaluation failed for base features [",
-          paste(selected_base_features, collapse = ", "), "]: ",
+          "Candidate [", toString(selected_base_features),
+          "] could not be scored on the validation samples: ",
           conditionMessage(e),
-          "\nThis error occurred during fitness evaluation in the NSGA loop. ",
-          "Common causes: feature alignment mismatch between training and ",
+          " Common causes: feature alignment mismatch between training and ",
           "validation data, perfect separation in logistic regression, or ",
           "zero-variance features after transform. ",
           "Consider using regularized = TRUE or reducing max_features.",

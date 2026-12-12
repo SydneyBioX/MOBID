@@ -1,48 +1,57 @@
 Package: MOBID
 Type: Package
 Title: Multi-Objective Biomarker Identification and Discovery
-Version: 0.2.0.9000
+Version: 0.99.0
 Authors@R: c(
     person(given = "Harry", family = "Robertson", role = c("aut", "cre"),
-           email = "harry.robertson@sydney.edu.au")
+           email = "harry.robertson@sydney.edu.au"),
+    person(given = "Kevin", family = "Wang", role = "ctb")
   )
-Description: Tools to construct and evaluate small biomarker panels via
-    multi-objective optimization with user-specified performance targets such as
-    sensitivity at fixed specificity, cost budgets, and clinical interpretability.
-    Integrates with Bioconductor data structures to streamline workflows from
-    expression matrices to deployable panels.
+Description: Constructs and evaluates compact biomarker panels from
+    high-dimensional omics data in which features far outnumber samples. Panels
+    are found by multi-objective evolutionary search (NSGA-II or NSGA-III) that
+    trades off user-chosen criteria such as sensitivity, specificity at a fixed
+    sensitivity, partial AUC, cross-cohort transferability and panel size,
+    optionally subject to hard performance constraints. Candidate panels are
+    scored by cross-validation, held-out validation or leave-one-cohort-out
+    prediction, so that the search rewards panels that generalise rather than
+    panels that fit the training samples. Helper functions pre-filter features,
+    fit and calibrate the chosen panel, and evaluate it on independent cohorts.
+    Inputs may be matrices or SummarizedExperiment objects, supplied singly or
+    as lists of cohorts.
 License: GPL-3
-Depends: R (>= 4.4)
 Imports:
     methods,
     stats,
     utils,
+    grDevices,
     Rcpp,
     SummarizedExperiment,
     rlang,
     rmoo (>= 0.3.2),
+    ecr,
     limma,
     glmnet,
     MASS,
-    pROC
+    pROC,
+    withr
 Suggests:
-    testthat (>= 3.0.0),
-    covr,
+    testthat (>= 3.1.7),
     knitr,
     rmarkdown,
     ggplot2,
     BiocStyle,
     nproc,
-    microbenchmark,
-    pkgload,
     ruv,
     emoa,
-    ecr,
     patchwork,
-    magick
+    magick,
+    Matrix,
+    S4Vectors
 LinkingTo:
     Rcpp
-biocViews: Software, Classification, FeatureExtraction, ROC, Biomarker
+biocViews: Classification, FeatureExtraction, GeneExpression,
+    Transcriptomics, Proteomics, BatchEffect, DifferentialExpression
 Encoding: UTF-8
 Roxygen: list(markdown = TRUE)
 RoxygenNote: 7.3.3
@@ -90,7 +99,6 @@ Collate:
     'nsga_results.R'
     'objectives.R'
     'optimize_panel.R'
-    'optimize_panel_transferable.R'
     'optimize_panel_validate.R'
     'panel_diversity.R'
     'panel_feature_helpers.R'

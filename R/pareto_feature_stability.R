@@ -6,6 +6,7 @@
 #' `panel_summarization.R`.
 #'
 #' @name feature_stability_analysis
+#' @noRd
 NULL
 
 #' Analyze Feature Selection Stability Across Pareto Solutions
@@ -16,11 +17,14 @@ NULL
 #' [`BiomarkerPanelResult`] (legacy path).
 #'
 #' @param result An `OptimizationResult` or [`BiomarkerPanelResult`].
-#' @param feature_type One of `"features"` (default) or `"base_features"`.
-#'   When `"base_features"`, counts original gene names rather than transformed
-#'   feature names (e.g. pairwise ratios). Only supported for
-#'   `OptimizationResult` input.
-#' @return A list with class `"FeatureStabilityResult"` containing:
+#' @param feature_type `"base_features"` counts the measured features of
+#'   each panel; `"features"` counts the transformed model terms (for example
+#'   pairwise differences). The default, `NULL`, is `"base_features"` for an
+#'   `OptimizationResult`, as in [compute_inclusion_frequencies()], and
+#'   `"features"` for a `BiomarkerPanelResult`, which stores no other kind.
+#' @return A list with S3 class `"FeatureStabilityResult"`, which has a
+#'   `print()` method and is the input of [plot_feature_stability()]. It
+#'   contains:
 #'   \describe{
 #'     \item{frequencies}{Data frame with columns `feature`, `count`, `proportion`
 #'       ordered by descending count.}
@@ -32,22 +36,25 @@ NULL
 #' @export
 #' @seealso [compute_inclusion_frequencies()], [plot_feature_stability()]
 #' @examples
-#' \dontrun{
-#' # From an OptimizationResult (preferred):
-#' stability <- analyze_feature_stability(opt_result)
-#' stability$frequencies
-#' plot_feature_stability(stability)
-#'
-#' # Gene-level frequencies with pairwise transforms:
-#' stability_genes <- analyze_feature_stability(opt_result,
-#'                                              feature_type = "base_features")
-#' }
-analyze_feature_stability <- function(result,
-                                      feature_type = c("features",
-                                                       "base_features")) {
-  feature_type <- match.arg(feature_type)
+#' sim <- simulate_expression_data(p = 30, n = 40, k = 2, seed = 1)
+#' opt <- optimize_panel(
+#'     sim$x_list, sim$y_list,
+#'     objectives = define_objectives(c("auc", "num_features")),
+#'     max_features = 4, feature_transform = "none", regularized = FALSE,
+#'     algorithm = "NSGA-II", nsga_control = list(popSize = 12, maxiter = 3),
+#'     seed = 1
+#' )
+#' stability <- analyze_feature_stability(opt)
+#' head(stability$frequencies)
+#' stability$mean_jaccard
+analyze_feature_stability <- function(result, feature_type = NULL) {
+  is_optimization <- inherits(result, "OptimizationResult")
+  feature_type <- match.arg(
+    feature_type %||% if (is_optimization) "base_features" else "features",
+    c("base_features", "features")
+  )
 
-  if (inherits(result, "OptimizationResult")) {
+  if (is_optimization) {
     solution_features <- .extract_optimization_features(result, feature_type)
   } else if (inherits(result, "BiomarkerPanelResult")) {
     if (feature_type == "base_features") {
@@ -130,6 +137,25 @@ analyze_feature_stability <- function(result,
     ),
     class = "FeatureStabilityResult"
   )
+}
+
+#' @rdname analyze_feature_stability
+#' @param x A `FeatureStabilityResult`.
+#' @param n Number of features to print.
+#' @param ... Ignored.
+#' @export
+print.FeatureStabilityResult <- function(x, n = 6L, ...) {
+  cat("FeatureStabilityResult\n")
+  cat("  Solutions compared:    ", x$n_solutions, "\n", sep = "")
+  cat("  Distinct features:     ", nrow(x$frequencies), "\n", sep = "")
+  cat("  Mean pairwise Jaccard: ",
+      if (is.na(x$mean_jaccard)) "NA" else format(round(x$mean_jaccard, 3)),
+      "\n", sep = "")
+  if (nrow(x$frequencies)) {
+    cat("  Most frequent features:\n")
+    print(utils::head(x$frequencies, n), row.names = FALSE)
+  }
+  invisible(x)
 }
 
 #' Extract per-solution feature lists from an OptimizationResult

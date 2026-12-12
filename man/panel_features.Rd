@@ -24,3 +24,17 @@ For pairwise transforms, these are ratio names like "GeneA--GeneB".
 \item \code{panel_features(BiomarkerPanelResult)}: Return the transformed feature names.
 
 }}
+\examples{
+sim <- simulate_expression_data(p = 20, n = 40, k = 2, seed = 1)
+opt <- optimize_panel(
+    sim$x_list, sim$y_list,
+    objectives = define_objectives(c("auc", "num_features")),
+    max_features = 4, regularized = FALSE, algorithm = "NSGA-II",
+    nsga_control = list(popSize = 12, maxiter = 3), seed = 1
+)
+panel <- fit_panel(opt, solution_id = n_solutions(opt))
+
+# Model terms (pairwise differences) and the features they are built from
+panel_features(panel)
+panel_base_features(panel)
+}

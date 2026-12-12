@@ -15,13 +15,22 @@ nsga_history(object)
 \value{
 A data frame with one row per individual per generation. Columns:
 \code{generation} (integer), \code{individual} (row in the population),
-\code{rank} (integer NSGA rank, 1 = Pareto-optimal), \code{is_pareto} (logical),
+\code{rank} (integer NSGA rank; 1 is the non-dominated set of that
+generation's population), \code{is_pareto} (logical: \code{rank == 1} and
+feasible),
 one column per objective with values in the user-facing direction (i.e.
 maximize objectives are reported on their original scale, not the
 negated minimization form rmoo uses internally), \code{n_features} (panel
 size), and \code{base_features} (a list-column of character vectors giving
-the base feature names selected for each individual). Returns an empty
-data frame if no history was recorded.
+the base feature names selected for each individual). An individual
+that was infeasible (its model could not be fitted, a metric was
+undefined, a constraint was violated, or it was not scored because
+\code{max_evaluations} was spent) has \code{NA} objectives and \code{is_pareto = FALSE}.
+The history knows such an individual by the value the engine holds for
+it, so a panel that scores exactly one million on every minimised
+objective and minus one million on every maximised one is recorded the
+same way.
+Returns an empty data frame if no history was recorded.
 }
 \description{
 Retrieve the per-generation NSGA population recorded during optimization.
@@ -33,3 +42,18 @@ Only populated when \code{\link[=optimize_panel]{optimize_panel()}} was called w
 \item \code{nsga_history(OptimizationResult)}: Return the per-generation NSGA history data frame.
 
 }}
+\examples{
+sim <- simulate_expression_data(p = 30, n = 40, k = 2, seed = 1)
+opt <- optimize_panel(
+    sim$x_list, sim$y_list,
+    objectives = define_objectives(c("auc", "num_features")),
+    max_features = 4, feature_transform = "none", regularized = FALSE,
+    algorithm = "NSGA-II", nsga_control = list(popSize = 12, maxiter = 3),
+    record_history = TRUE, seed = 1
+)
+history <- nsga_history(opt)
+head(history[, c("generation", "rank", "is_pareto", "auc", "n_features")])
+
+# Size of the non-dominated set in each generation
+table(history$generation[history$is_pareto])
+}

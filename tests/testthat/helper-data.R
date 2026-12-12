@@ -66,15 +66,13 @@
   )
 }
 
-# Helper to conditionally skip slow tests
+# The optimisation tests run by default, so that the build system exercises
+# the main workflow. Set MOBID_SKIP_SLOW_TESTS=true for a quick local run.
 skip_slow_tests <- function() {
-  if (identical(Sys.getenv("NOT_CRAN"), "true")) {
-    return(invisible())
+  if (identical(Sys.getenv("MOBID_SKIP_SLOW_TESTS"), "true")) {
+    testthat::skip("MOBID_SKIP_SLOW_TESTS is set")
   }
-  if (isTRUE(as.logical(Sys.getenv("CI")))) {
-    return(invisible())
-  }
-  testthat::skip("Skipping slow tests: set NOT_CRAN=true to run")
+  invisible()
 }
 
 # Helper to conditionally skip extended tests

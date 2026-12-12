@@ -46,13 +46,22 @@ When a \code{method} column is present, bars are dodged by method for comparing
 multiple approaches (e.g., MOO vs LASSO).
 }
 \examples{
-# cohort_metrics <- evaluate_panel_by_cohort(panel, x_list, y_list)
-# plot_cohort_comparison(cohort_metrics)
-#
-# Compare methods:
-# moo_metrics$method <- "MOO"
-# lasso_metrics$method <- "LASSO"
-# plot_cohort_comparison(rbind(moo_metrics, lasso_metrics))
+if (requireNamespace("ggplot2", quietly = TRUE)) {
+    # A data frame as returned by evaluate_panel_by_cohort()
+    cohort_metrics <- data.frame(
+        cohort = c("A", "B", "C"),
+        sensitivity = c(0.82, 0.75, 0.68),
+        specificity = c(0.70, 0.78, 0.81),
+        auc = c(0.84, 0.80, 0.77)
+    )
+    plot_cohort_comparison(cohort_metrics)
+
+    # Two methods side by side
+    reference <- transform(cohort_metrics, auc = auc - 0.05)
+    cohort_metrics$method <- "Panel"
+    reference$method <- "Reference"
+    plot_cohort_comparison(rbind(cohort_metrics, reference), metrics = "auc")
+}
 }
 \seealso{
 \code{\link[=evaluate_panel_by_cohort]{evaluate_panel_by_cohort()}}

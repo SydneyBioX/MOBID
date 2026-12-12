@@ -25,3 +25,15 @@ transformation was applied.
 \item \code{panel_base_features(BiomarkerPanelResult)}: Return the base feature names.
 
 }}
+\examples{
+sim <- simulate_expression_data(p = 30, n = 40, k = 2, seed = 1)
+opt <- optimize_panel(
+    sim$x_list, sim$y_list,
+    objectives = define_objectives(c("auc", "num_features")),
+    max_features = 4, feature_transform = "none", regularized = FALSE,
+    algorithm = "NSGA-II", nsga_control = list(popSize = 12, maxiter = 3),
+    seed = 1
+)
+panel <- fit_panel(opt, solution_id = 1)
+panel_base_features(panel)
+}

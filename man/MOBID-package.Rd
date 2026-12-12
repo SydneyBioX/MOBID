@@ -6,21 +6,36 @@
 \alias{MOBID-package}
 \title{MOBID: Multi-Objective Biomarker Identification and Discovery}
 \description{
-The MOBID package helps researchers derive small, interpretable
-biomarker panels that satisfy competing performance criteria such as high
-sensitivity at fixed specificity, low assay cost, and transferability across
-cohorts. The package integrates with common Bioconductor data structures
-including \code{SummarizedExperiment} to streamline analysis from expression data
-to deployable panel definitions.
+MOBID searches omics data for small biomarker panels that balance several
+performance criteria, such as discrimination, performance in the worst
+cohort, and the number of features that have to be measured. The criteria
+are optimised together with NSGA-II or NSGA-III and the result is the
+Pareto front of panels rather than a single model. Input is a
+samples-by-features matrix, a \code{SummarizedExperiment}, or a list of either
+with one element per cohort.
 }
-\section{Modules}{
+\section{Workflow}{
 
-\itemize{
-\item Objective construction helpers (\code{define_objectives}).
-\item Optimization engines (\code{optimize_panel}).
-\item Evaluation utilities (\code{evaluate_panel}, \code{evaluate_pareto_solutions},
-\code{plot_pareto_front}).
+\enumerate{
+\item Reduce the features to a candidate pool with one of the
+\verb{select_*_features()} functions, for example \code{\link[=select_de_features]{select_de_features()}} or
+\code{\link[=select_transferable_features]{select_transferable_features()}}. Pre-selection uses the outcome, so
+run it only on samples that will not be used to report performance.
+\item Choose objectives with \code{\link[=define_objectives]{define_objectives()}} and, optionally,
+constraints with \code{\link[=min_metric_constraint]{min_metric_constraint()}}. \code{\link[=metric_registry]{metric_registry()}} lists
+the available metrics and \code{\link[=register_metric]{register_metric()}} adds new ones.
+\item Search with \code{\link[=optimize_panel]{optimize_panel()}}. The result is an
+\linkS4class{OptimizationResult}; inspect it with \code{\link[=summarize_solutions]{summarize_solutions()}},
+\code{\link[=analyze_feature_stability]{analyze_feature_stability()}} and \code{\link[=plot_pareto_evolution]{plot_pareto_evolution()}}.
+\item Fit the model of one solution with \code{\link[=fit_panel]{fit_panel()}}, which returns a
+\linkS4class{BiomarkerPanelResult}.
+\item Evaluate on independent samples with \code{\link[=evaluate_panel]{evaluate_panel()}},
+\code{\link[=evaluate_panel_by_cohort]{evaluate_panel_by_cohort()}} or \code{\link[=evaluate_pareto_solutions]{evaluate_pareto_solutions()}}.
+\item Fix a decision threshold on held-out samples with \code{\link[=calibrate_panel]{calibrate_panel()}}.
 }
+
+The vignette works through these steps:
+\code{vignette("MOBID", package = "MOBID")}.
 }
 
 \seealso{
@@ -33,6 +48,11 @@ Useful links:
 }
 \author{
 \strong{Maintainer}: Harry Robertson \email{harry.robertson@sydney.edu.au}
+
+Other contributors:
+\itemize{
+  \item Kevin Wang [contributor]
+}
 
 }
 \keyword{internal}

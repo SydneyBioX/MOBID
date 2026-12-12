@@ -16,8 +16,23 @@ register_metric(
 \arguments{
 \item{name}{Unique identifier for the metric.}
 
-\item{fun}{Function implementing the metric. Must accept at least the arguments
-\code{truth}, \code{scores}, and \code{selected}.}
+\item{fun}{Function implementing the metric. It must have arguments named
+\code{truth} and \code{scores}, and is called with \code{truth} (a factor with levels
+\code{"No"} and \code{"Yes"}, \code{"Yes"} being the positive class), \code{scores} (the
+predicted probabilities of \code{"Yes"}) and \code{selected} (the features of the
+candidate panel). Further arguments, such as the cohort labels \code{cohort},
+are passed by name: a function with \code{...} receives all of them, one
+without \code{...} only those it declares. It must return one finite number;
+a candidate for which it returns \code{NA} or \code{NaN} is treated as infeasible.
+The search gives an infeasible candidate (one whose model cannot be
+fitted, whose metric is undefined or that violates a constraint) the
+value one million on every objective, so keep a metric that is
+minimised well below one million and one that is maximised well above
+minus one million (rescale it if need be). Beyond that, infeasible
+candidates are no longer ranked behind the feasible ones on that
+objective: they stay in the population, and the search gets less far
+on the same budget. An infeasible candidate still cannot enter the
+front, which is taken from the feasible panels that were scored.}
 
 \item{direction}{Either \code{"maximize"} or \code{"minimize"}.}
 
@@ -35,4 +50,19 @@ Invisibly, the registered name.
 }
 \description{
 Register a metric function.
+}
+\examples{
+# A custom metric: difference in mean score between the classes
+score_gap <- function(truth, scores, selected = NULL, ...) {
+    truth <- ensure_binary_response(truth)
+    mean(scores[truth == "Yes"]) - mean(scores[truth == "No"])
+}
+register_metric("score_gap", score_gap, direction = "maximize",
+                label = "Mean score gap", overwrite = TRUE)
+"score_gap" \%in\% names(metric_registry())
+
+# It can now be used like a built-in objective
+objectives <- define_objectives(c("score_gap", "num_features"))
+truth <- factor(c("No", "No", "Yes", "Yes"), levels = c("No", "Yes"))
+objectives$score_gap$fun(truth, c(0.2, 0.4, 0.5, 0.9))
 }

@@ -13,7 +13,7 @@ evaluate_panel(
   assay = NULL,
   scoring_fn = NULL,
   feature_transform = NULL,
-  cutoff_prob = 0.5,
+  cutoff_prob = NULL,
   positive = NULL
 )
 }
@@ -24,13 +24,15 @@ evaluate_panel(
 list of such objects for multi-cohort evaluation.}
 
 \item{y}{Validation binary response factor (or list of factors when \code{x} is a
-list).}
+list). For \code{SummarizedExperiment} inputs, \code{y} may instead name a column
+of \code{colData(x)}.}
 
 \item{objectives}{Optional override for objectives. Defaults to sensitivity,
 specificity, and auc.}
 
 \item{cohort}{Optional factor identifying cohort membership for each sample
-when \code{x} represents a single cohort. Ignored when \code{x} is provided as a list.}
+when \code{x} represents a single cohort, or the name of a \code{colData(x)} column
+for a \code{SummarizedExperiment}. Ignored when \code{x} is provided as a list.}
 
 \item{assay}{For \code{SummarizedExperiment} inputs, assay name or index to use.}
 
@@ -42,11 +44,12 @@ default row-mean aggregation. Must have signature
 before evaluation. Defaults to the transform stored in the fitted panel,
 keeping training and validation pipelines aligned. Must be a registered
 transform name (see \code{\link[=feature_transform_registry]{feature_transform_registry()}}). Built-in options
-include \code{"pairwise_ratios"}, \code{"pairwise_log_ratios"}, \code{"reference_norm"},
-and \code{"none"}.}
+are \code{"pairwise_ratios"}, \code{"pairwise_log_ratios"} and \code{"none"}.}
 
-\item{cutoff_prob}{Classification probability threshold used for confusion
-matrix summaries and highlight point on the ROC curve. Defaults to \code{0.5}.}
+\item{cutoff_prob}{Classification probability threshold used for the
+threshold metrics, the confusion matrix and the highlighted point on the
+ROC curve. The default, \code{NULL}, uses the calibrated threshold when
+\code{panel} comes from \code{\link[=calibrate_panel]{calibrate_panel()}} and \code{0.5} otherwise.}
 
 \item{positive}{Label treated as the positive class when computing confusion
 matrices. Defaults to the positive class stored during training (typically
@@ -70,4 +73,21 @@ fallback if the model fails to converge).
 When evaluating multiple cohorts, feature alignment is performed via the
 simple intersection of shared column names; future releases will offer more
 flexible strategies.
+}
+\examples{
+sim <- simulate_expression_data(p = 30, n = 40, k = 3, seed = 1)
+
+# Search and fit on two cohorts, keep the third as an external test set
+opt <- optimize_panel(
+    sim$x_list[1:2], sim$y_list[1:2],
+    objectives = define_objectives(c("auc", "num_features")),
+    max_features = 4, feature_transform = "none", regularized = FALSE,
+    algorithm = "NSGA-II", nsga_control = list(popSize = 12, maxiter = 3),
+    seed = 1
+)
+panel <- fit_panel(opt, solution_id = 1)
+
+evaluation <- evaluate_panel(panel, sim$x_list[[3]], sim$y_list[[3]])
+evaluation$metrics
+evaluation$confusion
 }

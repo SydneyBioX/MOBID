@@ -9,7 +9,7 @@ evaluate_panel_by_cohort(
   x,
   y,
   metrics = c("sensitivity", "specificity", "auc"),
-  cutoff_prob = 0.5,
+  cutoff_prob = NULL,
   positive = NULL,
   feature_transform = NULL,
   assay = NULL
@@ -22,14 +22,17 @@ evaluate_panel_by_cohort(
 evaluation. Names of the list become cohort identifiers.}
 
 \item{y}{Validation binary response factor, or a list of factors when \code{x} is
-a list.}
+a list. For \code{SummarizedExperiment} inputs, \code{y} may instead name a column
+of \code{colData(x)}.}
 
 \item{metrics}{Character vector of registered metric names to compute (any
 name in \code{\link[=metric_registry]{metric_registry()}}, e.g. \code{"pauc"} or
 \code{"specificity_at_sensitivity"}). Defaults to
 \code{c("sensitivity", "specificity", "auc")}.}
 
-\item{cutoff_prob}{Classification probability threshold. Defaults to \code{0.5}.}
+\item{cutoff_prob}{Classification probability threshold. The default,
+\code{NULL}, uses the calibrated threshold when \code{panel} comes from
+\code{\link[=calibrate_panel]{calibrate_panel()}} and \code{0.5} otherwise.}
 
 \item{positive}{Label treated as the positive class. Defaults to the value
 stored in the panel, or \code{"Yes"}.}
@@ -57,9 +60,20 @@ returns a data frame with one row per cohort, enabling comparison of panel
 transferability across independent datasets.
 }
 \examples{
-# With a fitted panel and multi-cohort validation data:
-# cohort_metrics <- evaluate_panel_by_cohort(panel, x_list, y_list)
-# plot_cohort_comparison(cohort_metrics)
+sim <- simulate_expression_data(p = 30, n = 40, k = 4, seed = 1)
+opt <- optimize_panel(
+    sim$x_list[1:2], sim$y_list[1:2],
+    objectives = define_objectives(c("auc", "num_features")),
+    max_features = 4, feature_transform = "none", regularized = FALSE,
+    algorithm = "NSGA-II", nsga_control = list(popSize = 12, maxiter = 3),
+    seed = 1
+)
+panel <- fit_panel(opt, solution_id = 1)
+
+# Two cohorts that were not used for the search. Without a batch-robust
+# feature transform the cohort-level shifts move the scores, so the fixed
+# cutoff of 0.5 does not transfer although the ranking (AUC) partly does.
+evaluate_panel_by_cohort(panel, sim$x_list[3:4], sim$y_list[3:4])
 }
 \seealso{
 \code{\link[=evaluate_panel]{evaluate_panel()}} for aggregate evaluation,

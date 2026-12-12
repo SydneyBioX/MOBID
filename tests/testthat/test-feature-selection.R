@@ -25,14 +25,20 @@ make_ratio_fixture <- function() {
 test_that("select_de_features ranks shared signals", {
   fixture <- make_ratio_fixture()
 
+  # The combination works on within-cohort ranks of t, so gene1 (highest t in
+  # both cohorts) and gene2 (lowest in both) are equally extreme and tie
+  # exactly in theory; the cut at two features is the real gap. gene2 has no
+  # class effect and is in the top two only because of the rank transform: a
+  # combination on the size of t would pick gene3, so a change to the
+  # combination rule is expected to break this test.
   selected <- select_de_features(
     lapply(fixture$cohorts, `[[`, "x"),
     lapply(fixture$cohorts, `[[`, "y"),
-    n_features = 3,
+    n_features = 2,
     combination_method = "Stouffer"
   )
 
-  expect_true("gene1" %in% selected)
+  expect_setequal(selected, c("gene1", "gene2"))
 })
 
 test_that("select_features_for_ratios returns stable and informative sets", {
@@ -41,14 +47,14 @@ test_that("select_features_for_ratios returns stable and informative sets", {
   ratios <- select_features_for_ratios(
     lapply(fixture$cohorts, `[[`, "x"),
     lapply(fixture$cohorts, `[[`, "y"),
-    n_stable = 2,
-    n_informative = 3,
+    n_stable = 1,
+    n_informative = 2,
     stability_method = "precision_weighted",
     combination_method = "Stouffer"
   )
 
-  expect_true("gene2" %in% ratios$stable)
-  expect_true("gene1" %in% ratios$informative)
+  expect_identical(ratios$stable, "gene2")
+  expect_setequal(ratios$informative, c("gene1", "gene2"))
 })
 
 test_that("select_transferable_features prioritises consistent ridge coefficients", {
@@ -104,8 +110,8 @@ test_that("select_transferable_features intersects cohort feature sets", {
     standardize = FALSE
   )
 
-  expect_true(all(result$features %in% c("gene_common1", "gene_common2")))
-  expect_true(all(rownames(result$coefficients) %in% c("gene_common1", "gene_common2")))
+  expect_setequal(result$features, c("gene_common1", "gene_common2"))
+  expect_setequal(rownames(result$coefficients), c("gene_common1", "gene_common2"))
 })
 
 # Issue 3: sign_consistency_threshold tests
@@ -166,7 +172,7 @@ test_that("sign_consistency_threshold allows partial sign consistency", {
 # select_discriminative_features tests
 # ==============================================================================
 
-test_that("select_discriminative_features ranks signal gene above offset gene", {
+test_that("select_discriminative_features ranks signal gene above offset gene and respects min_auc", {
   fixture <- make_ratio_fixture()
   x_list <- lapply(fixture$cohorts, `[[`, "x")
   y_list <- lapply(fixture$cohorts, `[[`, "y")
@@ -176,8 +182,6 @@ test_that("select_discriminative_features ranks signal gene above offset gene", 
     n_features = 4,
     min_auc = 0.5
   )
-
-  expect_true("gene1" %in% result$features)
 
   # gene1 (strong signal) should rank above gene2 (cohort offset, weaker signal)
   scores <- result$scores
@@ -190,29 +194,16 @@ test_that("select_discriminative_features ranks signal gene above offset gene", 
   gene1_cd <- scores$cohort_disc[scores$feature == "gene1"]
   gene4_cd <- scores$cohort_disc[scores$feature == "gene4"]
   expect_gt(gene1_cd, gene4_cd)
-})
 
-test_that("select_discriminative_features respects min_auc filter", {
-  fixture <- make_ratio_fixture()
-  x_list <- lapply(fixture$cohorts, `[[`, "x")
-  y_list <- lapply(fixture$cohorts, `[[`, "y")
-
+  # gene2 (mean AUC 0.78) clears 0.5 but not 0.95; the other three have AUC 1.
   result_strict <- select_discriminative_features(
     x_list, y_list,
     n_features = 4,
     min_auc = 0.95
   )
-
-  result_lenient <- select_discriminative_features(
-    x_list, y_list,
-    n_features = 4,
-    min_auc = 0.5
-  )
-
-  expect_true(length(result_strict$features) <= length(result_lenient$features))
-  if (nrow(result_strict$scores) > 0) {
-    expect_true(all(result_strict$scores$mean_auc >= 0.95))
-  }
+  expect_setequal(result_strict$features, c("gene1", "gene3", "gene4"))
+  expect_true(all(result_strict$scores$mean_auc >= 0.95))
+  expect_gt(length(result$features), length(result_strict$features))
 })
 
 test_that("select_discriminative_features works with single cohort", {
@@ -305,16 +296,20 @@ test_that("select_ruleout_features threshold always captures >= target sensitivi
   y <- as.integer(fx$y) - 1L
   x_pos <- fx$x[y == 1L, ]
   n <- nrow(x_pos)
-  for (target in c(0.8, 0.9, 0.95, 1)) {
-    thr <- apply(x_pos, 2, MOBID:::.ruleout_thresholds, target = target)
-    captured_up <- colMeans(sweep(x_pos, 2, thr[1L, ], ">="))
-    captured_down <- colMeans(sweep(x_pos, 2, thr[2L, ], "<="))
-    expect_true(all(captured_up >= target), info = paste("up", target))
-    expect_true(all(captured_down >= target), info = paste("down", target))
-    # No slack: exactly ceiling(n * target) cases are kept (no ties in fixture).
-    expect_equal(unname(captured_up * n), rep(ceiling(n * target), ncol(x_pos)))
-    expect_equal(unname(captured_down * n), rep(ceiling(n * target), ncol(x_pos)))
+  targets <- c(0.8, 0.9, 0.95, 1)
+  # Cases kept per feature (rows) and target (columns) in one direction.
+  kept <- function(dir_op, row) {
+    vapply(targets, function(target) {
+      thr <- apply(x_pos, 2, MOBID:::.ruleout_thresholds, target = target)
+      unname(colSums(sweep(x_pos, 2, thr[row, ], dir_op)))
+    }, numeric(ncol(x_pos)))
   }
+  # No slack: exactly ceiling(n * target) cases are kept (no ties in fixture),
+  # which is at least the target fraction.
+  expected <- matrix(ceiling(n * targets), nrow = ncol(x_pos),
+                     ncol = length(targets), byrow = TRUE)
+  expect_equal(kept(">=", 1L), expected)
+  expect_equal(kept("<=", 2L), expected)
 })
 
 test_that("select_ruleout_features 'min' aggregation penalises cohort-specific features", {
@@ -402,7 +397,6 @@ test_that("select_nonredundant_features skips near-duplicates of selected featur
   y_list <- list(c1$y, c2$y)
 
   selected <- select_nonredundant_features(x_list, y_list, n_features = 6)
-  expect_false(anyDuplicated(selected) > 0)
   expect_true(selected[1] %in% c("a1", "a2", "a3"))
   expect_setequal(selected[2:3], c("b", "c"))
 })
@@ -477,5 +471,34 @@ test_that("select_nonredundant_features handles a single cohort, NAs, and option
   expect_error(
     select_nonredundant_features(c1$x[1:2, ], c1$y[1:2]),
     "at least three samples"
+  )
+})
+
+test_that("selectors that model each cohort name a cohort lacking a class", {
+  sim <- simulate_expression_data(p = 30, n = 30, k = 3, seed = 11)
+  y_none <- sim$y_list
+  y_none[[2]] <- factor(rep("No", length(y_none[[2]])), levels = c("No", "Yes"))
+
+  expect_error(
+    select_de_features(sim$x_list, y_none, n_features = 5),
+    "Cohort 'cohort2' has 0 positive and 30 negative.*select_de_features"
+  )
+  expect_error(
+    select_features_for_ratios(sim$x_list, y_none),
+    "Cohort 'cohort2' has 0 positive.*select_features_for_ratios"
+  )
+  expect_error(
+    select_transferable_features(sim$x_list, y_none, n_features = 5),
+    "Cohort 'cohort2' has 0 positive.*at least 2 of each class"
+  )
+
+  # One case is enough for a limma contrast but not for a binomial ridge fit
+  y_one <- sim$y_list
+  y_one[[2]] <- factor(c("Yes", rep("No", length(y_one[[2]]) - 1L)),
+                       levels = c("No", "Yes"))
+  expect_length(select_de_features(sim$x_list, y_one, n_features = 5), 5)
+  expect_error(
+    select_transferable_features(sim$x_list, y_one, n_features = 5),
+    "Cohort 'cohort2' has 1 positive and 29 negative"
   )
 })

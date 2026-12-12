@@ -27,3 +27,19 @@ Create a boolean constraint that requires a registered metric to meet or exceed
 These constraints can be supplied to \code{\link[=optimize_panel]{optimize_panel()}} via its \code{constraints}
 argument.
 }
+\examples{
+# Panels must reach an AUC of 0.7 to be feasible
+constraint <- min_metric_constraint("auc", threshold = 0.7)
+constraint$label
+
+sim <- simulate_expression_data(p = 30, n = 40, k = 2, seed = 1)
+opt <- optimize_panel(
+    sim$x_list, sim$y_list,
+    objectives = define_objectives(c("auc", "num_features")),
+    constraints = list(constraint),
+    max_features = 4, feature_transform = "none", regularized = FALSE,
+    algorithm = "NSGA-II", nsga_control = list(popSize = 12, maxiter = 3),
+    seed = 1
+)
+range(solutions(opt)$auc)
+}

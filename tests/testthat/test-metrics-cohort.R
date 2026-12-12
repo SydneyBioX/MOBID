@@ -80,7 +80,50 @@ test_that("metric_cohort_leakage uses adjusted R-squared", {
   scores <- runif(n)
 
   leak <- metric_cohort_leakage(truth, scores, cohort = cohort)
-  # Random scores + adjusted R2 should be near 0 (not inflated)
-  expect_lte(leak, 0.25)
+  # Adjusted R2 is negative in both classes (-0.054 and -0.119) and clamps to
+  # exactly 0; unadjusted R2 would report 0.112.
+  expect_identical(leak, 0)
 })
 
+
+test_that("stratified AUC compares cases with controls of the same cohort", {
+  set.seed(31)
+  cohort <- factor(rep(c("A", "B", "C"), times = c(30, 20, 10)))
+  truth <- factor(c(rep(c("No", "Yes"), times = c(24, 6)),
+                    rep(c("No", "Yes"), times = c(10, 10)),
+                    rep(c("No", "Yes"), times = c(2, 8))),
+                  levels = c("No", "Yes"))
+  scores <- runif(length(truth))
+
+  auc_by_cohort <- vapply(levels(cohort), function(level) {
+    metric_auc(truth[cohort == level], scores[cohort == level])
+  }, numeric(1))
+  pairs <- c(24 * 6, 10 * 10, 2 * 8)
+  stratified <- MOBID:::metric_stratified_auc(truth, scores, cohort = cohort)
+  expect_equal(stratified, sum(pairs * auc_by_cohort) / sum(pairs))
+
+  # A cohort-level shift of the scores changes the pooled AUC but not this one
+  shifted <- scores + c(A = 0, B = 2, C = 4)[as.character(cohort)]
+  expect_equal(MOBID:::metric_stratified_auc(truth, shifted, cohort = cohort),
+               stratified)
+  expect_gt(metric_auc(truth, shifted), 0.65)
+  expect_lt(abs(stratified - 0.5), 0.2)
+
+  # Without cohorts it is the ordinary AUC; single-class cohorts are skipped
+  expect_equal(MOBID:::metric_stratified_auc(truth, scores),
+               metric_auc(truth, scores))
+  one_class <- truth
+  one_class[cohort == "C"] <- "Yes"
+  expect_equal(
+    MOBID:::metric_stratified_auc(one_class, scores, cohort = cohort),
+    sum(pairs[1:2] * auc_by_cohort[1:2]) / sum(pairs[1:2])
+  )
+  all_yes <- factor(rep("Yes", length(truth)), levels = c("No", "Yes"))
+  expect_true(is.na(MOBID:::metric_stratified_auc(all_yes[1:60], scores,
+                                                  cohort = cohort)))
+
+  objs <- define_objectives(c("stratified_auc", "num_features"))
+  expect_identical(objs$stratified_auc$direction, "maximize")
+  expect_equal(objs$stratified_auc$fun(truth, scores, cohort = cohort),
+               stratified)
+})

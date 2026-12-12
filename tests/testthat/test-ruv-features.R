@@ -52,17 +52,14 @@ test_that("select_ruv_features prioritises signal genes over batch genes", {
     n_features = 20, k = 2
   ))
 
-  # At least some signal genes should appear in top features
-  signal_in_top <- intersect(result$features, fixture$signal_genes)
-  expect_true(length(signal_in_top) >= 1)
+  # All 20 genes are returned; the five signal genes lead the ranking
+  expect_setequal(head(result$features, 5), fixture$signal_genes)
 
   # Mean score of signal genes should exceed mean score of batch genes
   scores <- result$scores
   signal_scores <- scores$score[scores$feature %in% fixture$signal_genes]
   batch_scores <- scores$score[scores$feature %in% fixture$batch_genes]
-  if (length(signal_scores) > 0 && length(batch_scores) > 0) {
-    expect_gt(mean(signal_scores), mean(batch_scores))
-  }
+  expect_gt(mean(signal_scores), mean(batch_scores))
 })
 
 test_that("neg_control_method = 'list' works with user-supplied genes", {
@@ -77,25 +74,41 @@ test_that("neg_control_method = 'list' works with user-supplied genes", {
     neg_control_genes = fixture$null_genes
   ))
 
-  expect_true(all(result$ruv_summary$control_genes %in% fixture$null_genes))
+  expect_setequal(result$ruv_summary$control_genes, fixture$null_genes)
 })
 
-test_that("both scoring methods produce valid output", {
+test_that("the RUV score does not depend on the scale of a feature", {
   skip_if_not_installed("ruv")
-  skip_slow_tests()
+  sim <- simulate_expression_data(p = 600, n = 50, k = 3, n_informative = 20,
+                                  seed = 11)
+  informative <- sim$metadata$informative_genes
+  null_features <- setdiff(colnames(sim$x_list[[1]]), informative)[1:100]
 
-  fixture <- make_ruv_fixture()
+  # Express 100 uninformative features on a scale a hundred times smaller
+  centre <- colMeans(do.call(rbind, sim$x_list)[, null_features])
+  rescaled <- lapply(sim$x_list, function(x) {
+    x[, null_features] <- sweep(
+      sweep(x[, null_features], 2, centre) * 0.01, 2, centre, "+"
+    )
+    x
+  })
 
-  result_ratio <- suppressWarnings(select_ruv_features(
-    fixture$x_list, fixture$y_list,
-    n_features = 10, k = 2, scoring = "ratio"
-  ))
-  result_z <- suppressWarnings(select_ruv_features(
-    fixture$x_list, fixture$y_list,
-    n_features = 10, k = 2, scoring = "composite_z"
-  ))
-
-  # Both produce valid scores
-  expect_true(all(is.finite(result_ratio$scores$score)))
-  expect_true(all(is.finite(result_z$scores$score)))
+  for (scoring in c("ratio", "composite_z")) {
+    original <- suppressWarnings(
+      select_ruv_features(sim$x_list, sim$y_list, n_features = 50,
+                          scoring = scoring)
+    )
+    compressed <- suppressWarnings(
+      select_ruv_features(rescaled, sim$y_list, n_features = 50,
+                          scoring = scoring)
+    )
+    expect_true(all(is.finite(original$scores$score)))
+    signals_original <- sum(original$features %in% informative)
+    signals_compressed <- sum(compressed$features %in% informative)
+    expect_gte(signals_original, 15)
+    expect_gte(signals_compressed, signals_original - 2)
+    # 100 of 580 uninformative features were rescaled, so about a sixth of
+    # the uninformative features selected should be among them, not most
+    expect_lt(sum(compressed$features %in% null_features), 20)
+  }
 })

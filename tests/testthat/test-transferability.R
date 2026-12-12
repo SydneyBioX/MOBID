@@ -1,4 +1,4 @@
-# Tests for optimize_panel_transferable() and related functions
+# Tests for partitioned optimisation, calibration and related functions
 # See plan for test case descriptions
 
 # -----------------------------------------------------------------------------
@@ -24,17 +24,14 @@ test_that("stratified partitioning preserves class balance", {
     val_ratio = 0.2
   )
 
-  # Check cohort 1 class proportions are approximately preserved
-  train_yes_1 <- sum(partitions$train_y$c1 == "Yes")
-  train_no_1 <- sum(partitions$train_y$c1 == "No")
-  original_ratio_1 <- 40 / 60
-
-  # Training set should have similar ratio (within tolerance)
-  train_ratio_1 <- train_yes_1 / train_no_1
-  expect_true(
-    abs(train_ratio_1 - original_ratio_1) < 0.3,
-    info = sprintf("Expected ratio ~%.2f, got %.2f", original_ratio_1, train_ratio_1)
-  )
+  # Each class is split 70/20/10 on its own, so the training set holds
+  # round(0.7 * n_class) of each class whatever the seed: 28 of 40 and 21 of
+  # 30 cases, 42 of 60 and 49 of 70 controls
+  count_class <- function(level) {
+    vapply(partitions$train_y, function(y) sum(y == level), integer(1))
+  }
+  expect_identical(count_class("Yes"), c(c1 = 28L, c2 = 21L))
+  expect_identical(count_class("No"), c(c1 = 42L, c2 = 49L))
 })
 
 
@@ -46,14 +43,21 @@ test_that("weighted variance computation is correct", {
     n_yes = c(40, 20, 10),
     n_no = c(60, 30, 15),
     sensitivity = c(0.8, 0.9, 0.7),
-    specificity = c(0.7, 0.8, 0.6)
+    specificity = c(0.7, NA, 0.6)
   )
+
+  # Sample-size weights 4/7, 2/7, 1/7: sensitivity has weighted mean 5.7/7
+  # and weighted variance (4 * 0.1^2 + 2 * 0.6^2 + 0.8^2) / 7^3 = 1/245.
+  # A missing value drops out and the other weights are renormalised to
+  # 0.8 and 0.2: specificity has weighted mean 0.68 and weighted variance
+  # 0.8 * 0.02^2 + 0.2 * 0.08^2 = 1/625.
+  expect_equal(.compute_weighted_variance(per_cohort),
+               list(sensitivity = 1 / 245, specificity = 1 / 625))
 
   # Single cohort should return 0 variance
   single <- per_cohort[1, , drop = FALSE]
-  wv_single <- .compute_weighted_variance(single)
-  expect_equal(wv_single$sensitivity, 0)
-  expect_equal(wv_single$specificity, 0)
+  expect_equal(.compute_weighted_variance(single),
+               list(sensitivity = 0, specificity = 0))
 })
 
 test_that("per-cohort metrics computation is correct", {
@@ -87,61 +91,6 @@ test_that("per-cohort metrics computation is correct", {
 # Slow tests (full optimization pipeline)
 # -----------------------------------------------------------------------------
 
-test_that("optimize_panel returns OptimizationResult with a held-out share", {
-  skip_slow_tests()
-  set.seed(789)
-
-  # Create multi-cohort data
-  sim <- simulate_expression_data(p = 30, n = 200, k = 3, seed = 42)
-  pool <- head(sim$metadata$informative_genes, 15)
-
-  result <- optimize_panel(
-    x = sim$x_list,
-    y = sim$y_list,
-    objectives = define_objectives(metrics = c("sensitivity", "specificity", "num_features")),
-    max_features = 4,
-    feature_pool = pool,
-    fitness_mode = "within_cohort_val",
-    train_ratio = 0.7,
-    val_ratio = 0.2,
-    np_alpha = 0.15,
-    np_delta = 0.05,
-    feature_transform = "none",
-    nsga_control = list(popSize = 12, maxiter = 8)
-  )
-
-  # Check held-out data is stored in control
-  expect_true(!is.null(result@control$heldout_x))
-  expect_true(!is.null(result@control$heldout_y))
-  expect_true(!is.null(result@control$heldout_cohort))
-})
-
-test_that("optimize_panel() with an explicit feature_pool respects max_features and partition shares", {
-  skip_slow_tests()
-  set.seed(101)
-
-  sim <- simulate_expression_data(p = 25, n = 200, k = 2, seed = 42)
-  pool <- head(sim$metadata$informative_genes, 10)
-
-  result <- optimize_panel(
-    x = sim$x_list,
-    y = sim$y_list,
-    feature_pool = pool,
-    max_features = 3,
-    fitness_mode = "within_cohort_val",
-    train_ratio = 0.7,
-    val_ratio = 0.2,
-    feature_transform = "none",
-    nsga_control = list(popSize = 10, maxiter = 6),
-    seed = 42
-  )
-
-  # Fit panel and check feature count
-  panel <- fit_panel(result)
-  expect_true(length(panel@base_features) <= 3)
-})
-
-
 test_that("per-cohort metrics are populated for all cohorts", {
   skip_slow_tests()
   set.seed(303)
@@ -163,6 +112,9 @@ test_that("per-cohort metrics are populated for all cohorts", {
   )
 
   panel <- fit_panel(opt)
+  # The panel respects max_features and draws only from the explicit pool
+  expect_lte(length(panel_base_features(panel)), 3L)
+  expect_true(all(panel_base_features(panel) %in% pool))
   calibrated <- calibrate_panel(
     panel,
     x_heldout = opt@control$heldout_x,
@@ -204,35 +156,4 @@ test_that("single cohort is handled gracefully", {
   wv <- weighted_variance(calibrated)
   expect_equal(wv$sensitivity, 0)
   expect_equal(wv$specificity, 0)
-})
-
-
-test_that("optimize_panel_transferable() is a deprecated wrapper that auto-selects features and draws a seed", {
-  skip_slow_tests()
-
-  sim <- simulate_expression_data(p = 25, n = 200, k = 2, seed = 42)
-
-  warnings_seen <- character()
-  result <- withCallingHandlers(
-    optimize_panel_transferable(
-      x = sim$x_list,
-      y = sim$y_list,
-      max_features = 3,
-      feature_pool = NULL,
-      train_ratio = 0.7,
-      val_ratio = 0.2,
-      feature_transform = "none",
-      nsga_control = list(popSize = 10, maxiter = 6),
-      n_top_features = 10,
-      seed = NULL
-    ),
-    warning = function(w) {
-      warnings_seen <<- c(warnings_seen, conditionMessage(w))
-      invokeRestart("muffleWarning")
-    }
-  )
-
-  expect_true(any(grepl("deprecated", warnings_seen)))
-  expect_true(!is.null(result@control$heldout_x))
-  expect_true(is.numeric(result@control$seed) && length(result@control$seed) == 1L)
 })

@@ -11,7 +11,7 @@ evaluate_pareto_solutions(
   cohort = NULL,
   objectives = NULL,
   on_error = c("warn", "stop"),
-  regularized = TRUE,
+  regularized = NULL,
   verbose = interactive()
 )
 }
@@ -41,13 +41,16 @@ and return only the descriptive columns.}
 solution fails evaluation. \code{"warn"} (default) skips the solution with a
 warning; \code{"stop"} raises an error immediately.}
 
-\item{regularized}{Logical; passed to \code{\link[=fit_panel]{fit_panel()}}. Default \code{TRUE}.}
+\item{regularized}{Logical; passed to \code{\link[=fit_panel]{fit_panel()}}. The default \code{NULL}
+uses the model type of the optimisation.}
 
 \item{verbose}{Logical; print progress messages. Default \code{interactive()}.}
 }
 \value{
 A data frame with one row per successfully evaluated solution and
-columns \code{solution_id}, \code{n_features}, \code{n_base_features}, \code{sensitivity},
+columns \code{solution_id}, \code{n_features} (the number of base features, as
+in \code{\link[=summarize_solutions]{summarize_solutions()}}), \code{n_model_terms} (the number of model terms
+built from them, larger for pairwise transforms), \code{sensitivity},
 \code{specificity}, \code{auc}, plus one \verb{obj_<name>} column per optimisation
 objective. Attributes \code{objective_labels} and \code{objective_directions} map
 the \code{obj_} columns back to their metric labels and optimisation
@@ -73,10 +76,18 @@ single cohort; those columns are returned as \code{NA} with a warning. Supply
 \code{x} as a list of cohorts, or pass \code{cohort}, to make them computable.
 }
 \examples{
-\dontrun{
-opt <- optimize_panel(x_train, y_train, objectives = define_objectives())
-evaluate_pareto_solutions(opt, x_test, y_test)
-}
+sim <- simulate_expression_data(p = 30, n = 40, k = 3, seed = 1)
+opt <- optimize_panel(
+    sim$x_list[1:2], sim$y_list[1:2],
+    objectives = define_objectives(c("auc", "num_features")),
+    max_features = 4, feature_transform = "none", regularized = FALSE,
+    algorithm = "NSGA-II", nsga_control = list(popSize = 12, maxiter = 3),
+    seed = 1
+)
+
+# Refit every solution and score it on the cohort left out of the search
+evaluate_pareto_solutions(opt, sim$x_list[[3]], sim$y_list[[3]],
+                          verbose = FALSE)
 }
 \seealso{
 \code{\link[=optimize_panel]{optimize_panel()}}, \code{\link[=fit_panel]{fit_panel()}}, \code{\link[=evaluate_panel]{evaluate_panel()}},

@@ -36,10 +36,13 @@
 #' @param on_error One of `"warn"` or `"stop"`. Controls behaviour when a
 #'   solution fails evaluation. `"warn"` (default) skips the solution with a
 #'   warning; `"stop"` raises an error immediately.
-#' @param regularized Logical; passed to [fit_panel()]. Default `TRUE`.
+#' @param regularized Logical; passed to [fit_panel()]. The default `NULL`
+#'   uses the model type of the optimisation.
 #' @param verbose Logical; print progress messages. Default `interactive()`.
 #' @return A data frame with one row per successfully evaluated solution and
-#'   columns `solution_id`, `n_features`, `n_base_features`, `sensitivity`,
+#'   columns `solution_id`, `n_features` (the number of base features, as
+#'   in [summarize_solutions()]), `n_model_terms` (the number of model terms
+#'   built from them, larger for pairwise transforms), `sensitivity`,
 #'   `specificity`, `auc`, plus one `obj_<name>` column per optimisation
 #'   objective. Attributes `objective_labels` and `objective_directions` map
 #'   the `obj_` columns back to their metric labels and optimisation
@@ -48,17 +51,25 @@
 #' @seealso [optimize_panel()], [fit_panel()], [evaluate_panel()],
 #'   [plot_pareto_front()]
 #' @examples
-#' \dontrun{
-#' opt <- optimize_panel(x_train, y_train, objectives = define_objectives())
-#' evaluate_pareto_solutions(opt, x_test, y_test)
-#' }
+#' sim <- simulate_expression_data(p = 30, n = 40, k = 3, seed = 1)
+#' opt <- optimize_panel(
+#'     sim$x_list[1:2], sim$y_list[1:2],
+#'     objectives = define_objectives(c("auc", "num_features")),
+#'     max_features = 4, feature_transform = "none", regularized = FALSE,
+#'     algorithm = "NSGA-II", nsga_control = list(popSize = 12, maxiter = 3),
+#'     seed = 1
+#' )
+#'
+#' # Refit every solution and score it on the cohort left out of the search
+#' evaluate_pareto_solutions(opt, sim$x_list[[3]], sim$y_list[[3]],
+#'                           verbose = FALSE)
 evaluate_pareto_solutions <- function(optimization_result,
                                       x = NULL,
                                       y = NULL,
                                       cohort = NULL,
                                       objectives = NULL,
                                       on_error = c("warn", "stop"),
-                                      regularized = TRUE,
+                                      regularized = NULL,
                                       verbose = interactive()) {
   if (!inherits(optimization_result, "OptimizationResult")) {
     stop("`optimization_result` must be an OptimizationResult.", call. = FALSE)
@@ -125,8 +136,8 @@ evaluate_pareto_solutions <- function(optimization_result,
 
       row <- data.frame(
         solution_id = sid,
-        n_features = length(panel@features),
-        n_base_features = length(panel@base_features),
+        n_features = length(panel@base_features),
+        n_model_terms = length(panel@features),
         sensitivity = ev$roc$highlight$sensitivity,
         specificity = ev$roc$highlight$specificity,
         auc = ev$roc$auc,
@@ -256,15 +267,19 @@ evaluate_pareto_solutions <- function(optimization_result,
     return(objectives)
   }
   registry <- metric_registry()
-  unavailable <- character()
+  needs_cohort <- vapply(names(objectives), function(name) {
+    entry <- registry[[name]]
+    !is.null(entry) && "cohort" %in% names(formals(entry$fun))
+  }, logical(1))
+  unavailable <- if (n_cohorts < 2L) {
+    names(objectives)[needs_cohort]
+  } else {
+    character()
+  }
 
   prepared <- lapply(names(objectives), function(name) {
     obj <- objectives[[name]]
-    entry <- registry[[name]]
-    needs_cohort <- !is.null(entry) &&
-      "cohort" %in% names(formals(entry$fun))
-    if (needs_cohort && n_cohorts < 2L) {
-      unavailable <<- c(unavailable, name)
+    if (name %in% unavailable) {
       obj$fun <- function(truth, estimate, selected = NULL, ...) NA_real_
       return(obj)
     }

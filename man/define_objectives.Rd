@@ -5,7 +5,7 @@
 \title{Define optimization objectives.}
 \usage{
 define_objectives(
-  metrics = c("sensitivity", "specificity"),
+  metrics = c("auc", "num_features"),
   custom = NULL,
   params = list(),
   directions = NULL,
@@ -14,8 +14,9 @@ define_objectives(
 )
 }
 \arguments{
-\item{metrics}{Character vector of registered metric names (default:
-\code{c("sensitivity", "specificity")}).}
+\item{metrics}{Character vector of registered metric names. The default,
+\code{c("auc", "num_features")}, trades discrimination against the number of
+features to measure and is the default of \code{\link[=optimize_panel]{optimize_panel()}}.}
 
 \item{custom}{Optional named list of objective descriptors with elements
 \code{label}, \code{direction}, and \code{fun}.}
@@ -42,4 +43,20 @@ Named list of objective descriptors.
 Assemble a list of objective descriptors ready for consumption by the
 optimization engine. Built-in metrics are pulled from the registry created in
 \code{\link[=build_objectives]{build_objectives()}}; custom entries may be appended for experimental goals.
+}
+\examples{
+# Default: discrimination, which needs no cutoff, against panel size
+objectives <- define_objectives()
+vapply(objectives, function(objective) objective$direction, character(1))
+
+# Sensitivity and specificity at the cutoff that maximises Youden's J
+names(define_objectives(c("sensitivity", "specificity", "num_features"),
+                        cutoff_strategy = "youden"))
+
+# A rule-out test: specificity at 95\% sensitivity, worst cohort AUC and size
+rule_out <- define_objectives(
+    c("specificity_at_sensitivity", "min_cohort_auc", "num_features"),
+    params = list(specificity_at_sensitivity = list(target_sensitivity = 0.95))
+)
+names(rule_out)
 }

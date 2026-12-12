@@ -4,6 +4,7 @@
 #' enabling analysis of transferability across independent datasets.
 #'
 #' @name evaluate_cohorts
+#' @noRd
 NULL
 
 #' Evaluate a Biomarker Panel by Cohort
@@ -17,12 +18,15 @@ NULL
 #' @param x Validation feature matrix, or a list of matrices for multi-cohort
 #'   evaluation. Names of the list become cohort identifiers.
 #' @param y Validation binary response factor, or a list of factors when `x` is
-#'   a list.
+#'   a list. For `SummarizedExperiment` inputs, `y` may instead name a column
+#'   of `colData(x)`.
 #' @param metrics Character vector of registered metric names to compute (any
 #'   name in [metric_registry()], e.g. `"pauc"` or
 #'   `"specificity_at_sensitivity"`). Defaults to
 #'   `c("sensitivity", "specificity", "auc")`.
-#' @param cutoff_prob Classification probability threshold. Defaults to `0.5`.
+#' @param cutoff_prob Classification probability threshold. The default,
+#'   `NULL`, uses the calibrated threshold when `panel` comes from
+#'   [calibrate_panel()] and `0.5` otherwise.
 #' @param positive Label treated as the positive class. Defaults to the value
 #'   stored in the panel, or `"Yes"`.
 #' @param feature_transform Optional feature transform name. Defaults to the
@@ -41,18 +45,30 @@ NULL
 #' @seealso [evaluate_panel()] for aggregate evaluation,
 #'   [plot_cohort_comparison()] for visualization.
 #' @examples
-#' # With a fitted panel and multi-cohort validation data:
-#' # cohort_metrics <- evaluate_panel_by_cohort(panel, x_list, y_list)
-#' # plot_cohort_comparison(cohort_metrics)
+#' sim <- simulate_expression_data(p = 30, n = 40, k = 4, seed = 1)
+#' opt <- optimize_panel(
+#'     sim$x_list[1:2], sim$y_list[1:2],
+#'     objectives = define_objectives(c("auc", "num_features")),
+#'     max_features = 4, feature_transform = "none", regularized = FALSE,
+#'     algorithm = "NSGA-II", nsga_control = list(popSize = 12, maxiter = 3),
+#'     seed = 1
+#' )
+#' panel <- fit_panel(opt, solution_id = 1)
+#'
+#' # Two cohorts that were not used for the search. Without a batch-robust
+#' # feature transform the cohort-level shifts move the scores, so the fixed
+#' # cutoff of 0.5 does not transfer although the ranking (AUC) partly does.
+#' evaluate_panel_by_cohort(panel, sim$x_list[3:4], sim$y_list[3:4])
 evaluate_panel_by_cohort <- function(panel,
                                      x,
                                      y,
                                      metrics = c("sensitivity", "specificity", "auc"),
-                                     cutoff_prob = 0.5,
+                                     cutoff_prob = NULL,
                                      positive = NULL,
                                      feature_transform = NULL,
                                      assay = NULL) {
   stopifnot(inherits(panel, "BiomarkerPanelResult"))
+  cutoff_prob <- .default_cutoff(panel, cutoff_prob)
 
   # Get base and transformed features from panel
   base_features <- panel@base_features
@@ -79,8 +95,9 @@ evaluate_panel_by_cohort <- function(panel,
 
   metric_objs <- build_objectives(metrics)
 
-  # Normalize single-cohort input to list format
+  y <- .resolve_coldata(x, y)
 
+  # Normalize single-cohort input to list format
   if (!.is_cohort_list(x)) {
     x <- list(x)
     y <- list(y)
@@ -95,7 +112,7 @@ evaluate_panel_by_cohort <- function(panel,
   # Process each cohort independently
   cohort_results <- lapply(seq_along(x), function(i) {
     xi <- .extract_feature_matrix(x[[i]], assay = assay)
-    yi <- ensure_binary_response(y[[i]], positive = positive)
+    yi <- ensure_binary_response(y[[i]])
 
     if (nrow(xi) != length(yi)) {
       stop(sprintf("Cohort '%s': `x` and `y` must have matching sample sizes.",
@@ -143,9 +160,14 @@ evaluate_panel_by_cohort <- function(panel,
 
     # Any registered metric works here; the wrapper drops arguments a metric
     # does not accept (e.g. cutoff_prob for the threshold-free metrics).
+    # A cohort without cases (or without controls) cannot support every
+    # metric; report NA for those instead of failing the whole table.
     metric_values <- vapply(metrics, function(m) {
-      metric_objs[[m]]$fun(yi, scores,
-                           cutoff_prob = cutoff_prob, positive = positive)
+      tryCatch(
+        metric_objs[[m]]$fun(yi, scores,
+                             cutoff_prob = cutoff_prob, positive = positive),
+        error = function(e) NA_real_
+      )
     }, numeric(1))
 
     c(

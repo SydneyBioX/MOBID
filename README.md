@@ -1,190 +1,286 @@
 # MOBID <img src="man/figures/moo_hexsticker.png" alt="MOBID hex sticker" align="right" width="150"/>
 
-<!-- badges: start -->
-[![R-CMD-check](https://github.com/SydneyBioX/MOBID/actions/workflows/R-CMD-check.yaml/badge.svg?branch=main)](https://github.com/SydneyBioX/MOBID/actions/workflows/R-CMD-check.yaml)
-<!-- badges: end -->
+[Documentation](https://sydneybiox.github.io/MOBID/) | [Issues](https://github.com/SydneyBioX/MOBID/issues)
 
-[Documentation](https://sydneybiox.github.io/MOBID/) | [Issues](https://github.com/SydneyBioX/MOBID/issues) | [License](LICENSE)
-
-**MOBID** (Multi-Objective Biomarker Identification and Discovery) uses multi-objective optimization to discover compact biomarker panels from high-dimensional data.
+**MOBID** (Multi-Objective Biomarker Identification and Discovery) searches
+omics data for small biomarker panels. A diagnostic panel has to satisfy
+several criteria at once: it should discriminate well, hold up in cohorts it
+was not trained on, and use few analytes. MOBID treats these as separate
+objectives and returns the Pareto front of panels, so the trade-off between
+them is chosen by the analyst rather than fixed in advance by a penalty.
 
 > **Note**
 > Contributions are welcome! Please report any issues. You may also contribute by opening a pull request.
 
 ## Key Features
 
-- **Multi-objective optimization**: NSGA-II/NSGA-III genetic algorithms balance sensitivity, specificity, AUC, panel size, and custom objectives simultaneously
-- **Hard constraints**: Enforce minimum performance thresholds (e.g., sensitivity >= 0.90) during optimization
-- **Multi-cohort support**: Built-in transferability objectives penalize cross-site performance gaps
-- **Batch effect mitigation**: Pairwise feature ratios dampen distributional shifts across cohorts
-- **Extensible metric registry**: Add custom objectives with `register_metric()`
-- **Bioconductor integration**: Native support for `SummarizedExperiment` inputs
-- **Pareto front selection**: Choose final panels by sensitivity, feature frequency, or pathway enrichment
+- **Multi-objective search**: NSGA-II/NSGA-III genetic algorithms optimise
+  sensitivity, specificity, AUC, partial AUC, panel size and user-defined
+  objectives together, and return the panels that no other scored panel
+  dominates.
+- **Hard constraints**: require a minimum performance (for example
+  sensitivity of at least 0.90) during the search.
+- **Multi-cohort objectives**: worst-cohort AUC, between-cohort gaps and
+  leave-one-cohort-out scoring favour panels that transfer between sites.
+- **Within-sample features**: panels are scored on pairwise differences of
+  log-scale features (log-ratios) by default, which cancel sample-level
+  shifts between cohorts.
+- **Feature pre-selection for p >> n**: differential expression,
+  cross-cohort transferability, discriminative, rule-out, non-redundant and
+  RUV-based filters reduce thousands of features to a searchable pool.
+- **Threshold calibration**: Neyman-Pearson calibration on held-out samples
+  bounds the false-positive rate of the reported cut-off.
+- **Bioconductor integration**: matrices and `SummarizedExperiment` objects
+  are accepted throughout, with the outcome named as a `colData` column.
 
-## 🔨 Installation
+## Installation
+
+MOBID is installed from Bioconductor with `BiocManager`:
 
 ```r
-# Install from GitHub
-# install.packages("remotes")
-remotes::install_github("SydneyBioX/MOBID")
+if (!requireNamespace("BiocManager", quietly = TRUE)) {
+    install.packages("BiocManager")
+}
+BiocManager::install("MOBID")
 ```
 
-**Requirements**: R >= 4.4, plus dependencies (rmoo, glmnet, limma, pROC, SummarizedExperiment)
+The development version is on GitHub:
 
-## 🚀 Quick Start
+```r
+BiocManager::install("SydneyBioX/MOBID")
+```
 
-### Single cohort optimization
+## Quick Start
+
+The example simulates four cohorts of 50 samples with 2,000 features and
+keeps the fourth cohort out of everything until the end. Feature
+pre-selection uses the outcome, so it must only see training samples;
+otherwise the performance the search reports is optimistic.
 
 ```r
 library(MOBID)
 
-# Define objectives to optimize
-objectives <- define_objectives(
-  metrics = c("sensitivity", "specificity", "num_features")
-)
+sim <- simulate_expression_data(p = 2000, n = 50, k = 4, seed = 2024)
+train_x <- sim$x_list[1:3]
+train_y <- sim$y_list[1:3]
+test_x <- sim$x_list[[4]]
+test_y <- sim$y_list[[4]]
 
-# Run NSGA-III optimization (returns Pareto front, no model)
-opt_result <- optimize_panel(
-  x = train_matrix,
-  y = train_response,
-  objectives = objectives,
-  max_features = 10,
-  seed = 42
-)
+# 1. Reduce 2,000 features to a pool the search can cover
+pool <- select_de_features(train_x, train_y, n_features = 30)
 
-# Inspect Pareto-optimal solutions
-summarize_solutions(opt_result)
-#>   solution_id n_features sensitivity specificity num_features
-#> 1           1          4       0.912       0.847            4
-#> 2           2          6       0.934       0.821            6
-#> ...
-
-# Fit model on chosen solution (or auto-select best)
-panel <- fit_panel(opt_result, solution_id = 1)
-# OR: auto-select best on first objective
-panel <- fit_panel(opt_result)
-
-# Evaluate on held-out data (requires fitted model)
-eval <- evaluate_panel(panel, x = test_matrix, y = test_response)
-eval$metrics
-#>   sensitivity   specificity           auc
-#>         0.912         0.847         0.923
-```
-
-### Multi-cohort optimization
-
-For multi-site studies, pass data as named lists. Use cohort-aware objectives like `min_cohort_auc` to ensure the panel generalizes:
-
-```r
+# 2. Search for panels of at most six features
 result <- optimize_panel(
-  x = list(site_A = mat1, site_B = mat2, site_C = mat3),
-  y = list(site_A = y1, site_B = y2, site_C = y3),
-  objectives = define_objectives(
-    metrics = c("sensitivity", "min_cohort_auc", "num_features")
-  ),
-  max_features = 8
-)
-```
-
-### Held-out calibration
-
-Set `train_ratio` / `val_ratio` below 1 to carve off a stratified held-out
-share per cohort; `optimize_panel()` scores candidates on the strategy named
-by `fitness_mode` and stores the held-out partition on the result for
-`calibrate_panel()`:
-
-```r
-result <- optimize_panel(
-  x = list(site_A = mat1, site_B = mat2, site_C = mat3),
-  y = list(site_A = y1, site_B = y2, site_C = y3),
-  feature_pool = top_de,
-  fitness_mode = "loco",
-  train_ratio = 0.8,
-  val_ratio = 0
+    train_x, train_y,
+    objectives = define_objectives(c("auc", "min_cohort_auc", "num_features")),
+    feature_pool = pool,
+    max_features = 6,
+    nsga_control = list(popSize = 28, maxiter = 8, n_partitions = 6),
+    seed = 1
 )
 
+# 3. Inspect the Pareto front
+summarize_solutions(result)
+
+# 4. Fit a panel (without `solution_id`, the most balanced one of the
+#    front) and test it on the cohort that was held out
 panel <- fit_panel(result)
-calibrated <- calibrate_panel(
-  panel,
-  x_heldout = result@control$heldout_x,
-  y_heldout = result@control$heldout_y,
-  cohort_heldout = result@control$heldout_cohort
+panel_base_features(panel)
+evaluate_panel(panel, test_x, test_y)$metrics
+```
+
+The search budget above is small so that the example runs in about half a
+minute. Leave `nsga_control` empty to use a budget scaled to the size of the
+pool, and set `max_evaluations` to cap the number of distinct panels the
+search may fit. Without `objectives`, the search maximises `auc` and
+minimises `num_features`.
+
+### SummarizedExperiment input
+
+Pass one `SummarizedExperiment` per cohort and name the `colData` column
+that holds the outcome:
+
+```r
+result <- optimize_panel(
+    list(site_A = se_a, site_B = se_b, site_C = se_c), "status",
+    objectives = define_objectives(c("auc", "min_cohort_auc", "num_features")),
+    feature_pool = pool,
+    max_features = 6
 )
+```
+
+### Scoring for transferability
+
+`fitness_mode` sets how each candidate panel is scored during the search.
+`"cv"` (the default) uses stratified k-fold cross-validation; `"loco"`
+trains on all cohorts but one and scores on the cohort left out, which is
+the closest analogue of applying the panel at a new site.
+
+```r
+result <- optimize_panel(
+    train_x, train_y,
+    feature_pool = pool,
+    fitness_mode = "loco"
+)
+```
+
+### Calibrating the decision threshold
+
+Set `train_ratio` below 1 to hold back a stratified share of every cohort.
+The search never sees those samples, and `calibrate_panel()` uses them to
+choose a threshold whose false-positive rate is at most `np_alpha` with
+probability at least `1 - np_delta` (the Neyman-Pearson guarantee). The
+guarantee needs the held-back samples to be untouched by feature selection
+as well, so pass the selector as a function: it is then run after the
+samples have been set aside.
+
+```r
+result <- optimize_panel(
+    train_x, train_y,
+    feature_pool = function(x_list, y_list) {
+        select_de_features(x_list, y_list, n_features = 30)
+    },
+    train_ratio = 0.7
+)
+panel <- fit_panel(result)
+calibrated <- calibrate_panel(panel, np_alpha = 0.15, np_delta = 0.05)
 np_threshold(calibrated)
 per_cohort_metrics(calibrated)
 ```
 
-### Feature pre-filtering
-
-Reduce the search space before optimization:
-
-```r
-# Via differential expression
-top_de <- select_de_features(x, y, n_features = 50)
-
-# Via cross-cohort transferability
-transferable <- select_transferable_features(x_list, y_list, n_features = 50)$features
-
-result <- optimize_panel(x, y, feature_pool = top_de, ...)
-```
-
-## 📋 Main Functions
+## Main Functions
 
 | Function | Description |
 |----------|-------------|
-| `optimize_panel()` | Run NSGA-II/III, returns `OptimizationResult` with Pareto front |
-| `summarize_solutions()` | Inspect Pareto solutions with metrics and feature counts |
-| `fit_panel()` | Fit model on selected solution, returns `BiomarkerPanelResult` |
-| `evaluate_panel()` | Validate panel performance on held-out data (requires fitted model) |
-| `define_objectives()` | Configure optimization objectives |
-| `min_metric_constraint()` | Add hard performance constraints |
-| `select_panel_top_sensitivity()` | Select solution from Pareto front by sensitivity |
-| `select_panel_inclusion_frequency()` | Select solution by feature frequency across solutions |
-| `select_de_features()` | Pre-filter features via differential expression |
-| `select_transferable_features()` | Pre-filter features by cross-cohort ridge stability |
+| `select_de_features()` | Pre-filter by differential expression combined across cohorts |
+| `select_transferable_features()` | Pre-filter by the stability of penalised coefficients across cohorts |
 | `select_discriminative_features()` | Pre-filter by within-cohort AUC, penalised for batch separation |
-| `select_ruleout_features()` | Pre-filter by univariate specificity at a sensitivity target (rule-out) |
-| `select_ruv_features()` | Pre-filter via RUV-4 signal vs. unwanted-variation scoring |
-| `metric_registry()` | View all available objective functions |
+| `select_ruleout_features()` | Pre-filter by univariate specificity at a sensitivity target |
+| `select_nonredundant_features()` | Pre-filter by relevance with a penalty for correlated features |
+| `select_ruv_features()` | Pre-filter by signal relative to unwanted variation (RUV-4) |
+| `define_objectives()` | Choose the objectives of the search |
+| `min_metric_constraint()` | Add a hard performance constraint |
+| `optimize_panel()` | Run NSGA-II/III and return an `OptimizationResult` holding the Pareto front |
+| `summarize_solutions()` | Tabulate the front: objectives and panel size of every solution |
+| `analyze_feature_stability()` | Count how often each feature appears across the front |
+| `evaluated_panels()` | List every panel the search scored, or those close to the best of each size |
+| `fit_panel()` | Fit the model of one solution and return a `BiomarkerPanelResult` |
+| `evaluate_panel()` | Score a fitted panel on independent samples |
+| `evaluate_pareto_solutions()` | Score every solution of the front on independent samples |
+| `calibrate_panel()` | Neyman-Pearson threshold calibration on held-out samples |
+| `metric_registry()`, `register_metric()` | List the available objectives and add new ones |
 
-## 📊 Available Objectives
+## Available Objectives
 
 | Objective | Description | Direction |
 |-----------|-------------|-----------|
-| `sensitivity` | True positive rate | maximize |
-| `specificity` | True negative rate | maximize |
-| `auc` | Area under ROC curve | maximize |
-| `pauc` | Partial AUC (high-sensitivity region) | maximize |
-| `num_features` | Panel size | minimize |
-| `min_cohort_auc` | Worst-case AUC across cohorts | maximize |
-| `cohort_auc_gap` | Max AUC difference between cohorts | minimize |
-| `cohort_auc_var` | Variance of per-cohort AUC values | minimize |
+| `sensitivity` | True positive rate at the cut-off | maximize |
+| `specificity` | True negative rate at the cut-off | maximize |
+| `auc` | Area under the ROC curve | maximize |
+| `pauc` | Partial AUC over the high-sensitivity region | maximize |
+| `specificity_at_sensitivity` | Specificity at a required sensitivity | maximize |
+| `num_features` | Number of features measured | minimize |
+| `stratified_auc` | AUC comparing cases with controls of the same cohort | maximize |
+| `min_cohort_auc` | AUC in the worst cohort | maximize |
+| `cohort_auc_gap` | Largest difference in AUC between cohorts | minimize |
+| `cohort_auc_var` | Variance of the per-cohort AUCs | minimize |
 
-See `metric_registry()` for the complete list.
+`names(metric_registry())` lists all of them.
 
-## 🙋 FAQ
+## FAQ
 
-**Q: How do I optimize for rule-out screening (high sensitivity)?**
+**How do I search for a rule-out panel (high sensitivity)?**
 
-Use `define_ruleout_objectives()` which enforces a sensitivity constraint and optimizes partial AUC in the high-sensitivity region:
+Optimise the specificity the panel reaches at the sensitivity the test
+must have. This objective does not depend on a probability cut-off, so it
+measures the trade-off directly:
 
 ```r
-objectives <- define_ruleout_objectives(min_sensitivity = 0.95)
+objectives <- define_objectives(
+    c("specificity_at_sensitivity", "pauc", "num_features"),
+    params = list(specificity_at_sensitivity = list(target_sensitivity = 0.95))
+)
+result <- optimize_panel(train_x, train_y, objectives = objectives,
+                         feature_pool = pool)
 ```
 
-**Q: Should I use NSGA-II or NSGA-III?**
+**How do I require a minimum performance?**
 
-NSGA-III (default) provides better Pareto front diversity via reference-point selection and is recommended for many-objective problems (3+). NSGA-II uses crowding distance and is typically adequate for 2 objectives; pass `algorithm = "NSGA-II"` to select it explicitly.
-
-**Q: How do I add a custom objective?**
+Pass constraints; panels that violate them are dominated by every panel
+that satisfies them. Constraints on cut-off-free metrics such as `auc` or
+`specificity_at_sensitivity` are the most useful.
 
 ```r
-register_metric(
-  name = "my_metric",
-  fun = function(truth, scores, selected, ...) { ... },
-  direction = "maximize"
+result <- optimize_panel(
+    train_x, train_y,
+    feature_pool = pool,
+    constraints = list(min_metric_constraint("auc", 0.85))
 )
 ```
+
+**NSGA-II or NSGA-III?**
+
+NSGA-III (the default) keeps the front spread along reference directions and
+suits three or more objectives. NSGA-II uses crowding distance and is
+adequate for two; select it with `algorithm = "NSGA-II"`.
+
+**Are there other panels as good as the ones on the front?**
+
+Usually, yes. The front keeps the best panel scored for each trade-off, and
+with a few dozen samples per class the panels just behind it differ from it
+by an amount of the order of the sampling error of the metric.
+`evaluated_panels()` lists them:
+
+```r
+close <- evaluated_panels(result, within = 0.02)
+off_front <- which(is.na(close$solution_id))[1]
+panel <- fit_panel(result, features = close$base_features[[off_front]])
+```
+
+**How long will a search take?**
+
+Run time is the number of distinct panels fitted times the cost of one fit,
+which depends on the data. When the time taken by the first generation
+projects a minute or more for the remaining ones, the search prints the
+projected run time, and `max_evaluations` sets an upper limit:
+
+```r
+result <- optimize_panel(train_x, train_y, feature_pool = pool,
+                         max_evaluations = 500)
+control_parameters(result)$search_stats
+```
+
+**Is the search better than a lasso?**
+
+Not necessarily. When discrimination and panel size are the only criteria,
+a lasso path stopped at a few features is a strong baseline and takes a
+fraction of the time; the vignette runs one next to the search. The search
+is for criteria a penalised likelihood does not express, such as the AUC in
+the worst cohort or specificity at a fixed sensitivity, and for a set of
+alternative panels of each size.
+
+**How do I add an objective?**
+
+```r
+# `truth` is a factor with levels "No" and "Yes"; `scores` are predicted
+# probabilities of "Yes". Return one finite number.
+register_metric(
+    name = "score_gap",
+    fun = function(truth, scores, selected = NULL, ...) {
+        mean(scores[truth == "Yes"]) - mean(scores[truth == "No"])
+    },
+    direction = "maximize"
+)
+objectives <- define_objectives(c("score_gap", "num_features"))
+```
+
+**Why is the performance on my test cohort lower than on the front?**
+
+The front reports the cross-validated values the search optimised, and the
+best of many candidates is optimistic. If the feature pool was chosen with
+the outcome on the same samples, it is more optimistic still. Report
+performance from samples that took no part in pre-selection or the search;
+the vignette shows the size of the effect on data with no signal.
 
 ## License
 

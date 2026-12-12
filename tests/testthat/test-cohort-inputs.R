@@ -68,13 +68,10 @@ test_that(".prepare_selection_inputs reports per-cohort counts on empty overlap"
     features_2 = c("geneY", "geneZ")
   )
 
+  # The message spans lines; "." in R's default regex matches a newline.
   expect_error(
     .prepare_selection_inputs(fx$x, fx$y),
-    "No shared features were found across cohorts"
-  )
-  expect_error(
-    .prepare_selection_inputs(fx$x, fx$y),
-    "cohort_a: 2, cohort_b: 2"
+    "No shared features were found across cohorts.*cohort_a: 2, cohort_b: 2"
   )
 })
 

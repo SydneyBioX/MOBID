@@ -52,17 +52,35 @@ objectives like \code{\link[=metric_specificity_at_sensitivity]{metric_specifici
 finds panels that perform well at a specific sensitivity level, but the
 default evaluation cutoff (0.5) may correspond to a different operating point.
 }
+\details{
+The threshold is read off the ROC curve of the samples supplied, so the
+sensitivity and specificity returned describe those same samples and are
+optimistic. For an honest estimate choose the threshold on one set of
+samples, for example \code{\link[=heldout_data]{heldout_data()}}, and apply it to another with
+\code{\link[=evaluate_panel]{evaluate_panel()}} and its \code{cutoff_prob} argument, as in the example.
+\code{\link[=calibrate_panel]{calibrate_panel()}} chooses a threshold with a probabilistic guarantee.
+}
 \examples{
-# After optimizing with specificity_at_sensitivity objective:
-# result <- optimize_panel(x, y, objectives = build_objectives(
-#   metrics = c("specificity_at_sensitivity", "num_features")
-# ))
-#
-# Find the threshold for 90\% sensitivity:
-# thresh_info <- find_threshold_for_sensitivity(result, x_val, y_val)
-#
-# Evaluate at that threshold:
-# eval <- evaluate_panel(result, x_val, y_val, cutoff_prob = thresh_info$threshold)
+sim <- simulate_expression_data(p = 30, n = 80, k = 3, seed = 1)
+opt <- optimize_panel(
+    sim$x_list[1:2], sim$y_list[1:2],
+    objectives = define_objectives(c("auc", "num_features")),
+    max_features = 4, feature_transform = "none", regularized = FALSE,
+    algorithm = "NSGA-II", nsga_control = list(popSize = 12, maxiter = 3),
+    train_ratio = 0.6, seed = 1
+)
+panel <- fit_panel(opt, solution_id = 1)
+
+# Choose the threshold on the held-out part of the training cohorts ...
+heldout <- heldout_data(opt)
+operating_point <- find_threshold_for_sensitivity(
+    panel, heldout$x, heldout$y, target_sensitivity = 0.9
+)
+operating_point$threshold
+
+# ... and apply it to a cohort that played no part in choosing it
+evaluate_panel(panel, sim$x_list[[3]], sim$y_list[[3]],
+               cutoff_prob = operating_point$threshold)$metrics
 }
 \seealso{
 \code{\link[=evaluate_panel]{evaluate_panel()}} to evaluate with a specific cutoff,

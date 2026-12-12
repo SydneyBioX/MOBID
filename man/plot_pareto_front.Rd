@@ -10,8 +10,8 @@ plot_pareto_front(
   y = NULL,
   cohort = NULL,
   objectives = NULL,
-  x_metric = "sensitivity",
-  y_metric = "specificity",
+  x_metric = NULL,
+  y_metric = NULL,
   color_by = "n_features",
   point_size = 4,
   point_alpha = 0.7,
@@ -22,7 +22,7 @@ plot_pareto_front(
   color_label = NULL,
   connect = FALSE,
   on_error = c("warn", "stop"),
-  regularized = TRUE,
+  regularized = NULL,
   verbose = interactive()
 )
 }
@@ -44,14 +44,20 @@ stored the same way.}
 \item{objectives}{Optional objective override; passed to
 \code{\link[=evaluate_pareto_solutions]{evaluate_pareto_solutions()}}.}
 
-\item{x_metric}{Character; column name for the x-axis. Any column of
-\code{\link[=evaluate_pareto_solutions]{evaluate_pareto_solutions()}} output, i.e. \code{"sensitivity"},
-\code{"specificity"}, \code{"auc"}, \code{"n_features"}, \code{"n_base_features"}, or an
-\code{obj_}-prefixed optimisation objective such as \code{"obj_auc"}. Default
-\code{"sensitivity"}.}
-
-\item{y_metric}{Character; column name for the y-axis. Same options as
-\code{x_metric}. Default \code{"specificity"}.}
+\item{x_metric, y_metric}{Character; column names for the axes. Any column
+of \code{\link[=evaluate_pareto_solutions]{evaluate_pareto_solutions()}} output, i.e. \code{"sensitivity"},
+\code{"specificity"}, \code{"auc"}, \code{"n_features"}, \code{"n_model_terms"}, or an
+\code{obj_}-prefixed optimisation objective such as \code{"obj_auc"}. The default
+\code{NULL} plots the trade-off the search optimised: its first two
+objectives that can be scored on the evaluation data (the \code{obj_}
+columns; a cohort-aware objective cannot be scored on a single cohort
+and is passed over). When objectives are not re-scored
+(\code{objectives = NA}) the default is \code{"auc"} against \code{"n_features"}.
+When one axis is given, or the search had a single scorable objective,
+the other axis is the first of those objectives, then \code{"auc"}, then
+\code{"n_features"}, that shows a different metric (\code{"auc"} and \code{"obj_auc"}
+are the same metric, as are \code{"n_features"} and \code{"obj_num_features"}).
+\code{"sensitivity"} and \code{"specificity"} are taken at a cut-off of 0.5.}
 
 \item{color_by}{Column name to map to point colour (e.g. \code{"n_features"},
 \code{"auc"}, an \code{obj_} column), or \code{NULL} to disable. Default
@@ -65,9 +71,8 @@ stored the same way.}
 
 \item{title}{Character or \code{NULL}; plot title. Auto-generated when \code{NULL}.}
 
-\item{xlab}{Character or \code{NULL}; x-axis label. Defaults to \code{x_metric}.}
-
-\item{ylab}{Character or \code{NULL}; y-axis label. Defaults to \code{y_metric}.}
+\item{xlab, ylab}{Character or \code{NULL}; axis labels. Default to the label
+of the objective for an \code{obj_} column and to the column name otherwise.}
 
 \item{color_label}{Character or \code{NULL}; color legend label. Defaults to
 \code{color_by}.}
@@ -79,7 +84,8 @@ x-axis metric. Default \code{FALSE}.}
 solution fails evaluation. \code{"warn"} (default) skips the solution with a
 warning; \code{"stop"} raises an error immediately.}
 
-\item{regularized}{Logical; passed to \code{\link[=fit_panel]{fit_panel()}}. Default \code{TRUE}.}
+\item{regularized}{Logical; passed to \code{\link[=fit_panel]{fit_panel()}}. The default \code{NULL}
+uses the model type of the optimisation.}
 
 \item{verbose}{Logical; print progress messages. Default \code{interactive()}.}
 }
@@ -94,11 +100,20 @@ scatter plot. The underlying data frame is accessible via \verb{$data} on the
 returned ggplot object.
 }
 \examples{
-\dontrun{
-opt <- optimize_panel(x_train, y_train, objectives = define_objectives())
-p <- plot_pareto_front(opt, x_test, y_test)
-p          # display plot
-p$data     # access metrics data.frame
+if (requireNamespace("ggplot2", quietly = TRUE)) {
+    sim <- simulate_expression_data(p = 30, n = 40, k = 3, seed = 1)
+    opt <- optimize_panel(
+        sim$x_list[1:2], sim$y_list[1:2],
+        max_features = 4, feature_transform = "none", regularized = FALSE,
+        algorithm = "NSGA-II", nsga_control = list(popSize = 12, maxiter = 3),
+        seed = 1
+    )
+
+    # Every solution refitted and scored on the cohort left out of the search
+    front_plot <- plot_pareto_front(opt, sim$x_list[[3]], sim$y_list[[3]],
+                                    verbose = FALSE)
+    front_plot
+    head(front_plot$data)
 }
 }
 \seealso{

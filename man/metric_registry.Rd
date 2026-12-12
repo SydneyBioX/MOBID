@@ -7,9 +7,78 @@
 metric_registry()
 }
 \value{
-Named list of metric registrations (\code{fun}, \code{direction}, \code{label}).
+Named list with one element per metric, each a list with the
+function (\code{fun}), its \code{direction}, a \code{label} and \code{cutoff_dependent},
+which says whether the metric depends on a classification cut-off.
 }
 \description{
 Infrastructure for registering, retrieving, and composing metric functions
 into multi-objective optimization targets.
+
+Returns every metric that can be named in \code{\link[=define_objectives]{define_objectives()}},
+\code{\link[=build_objectives]{build_objectives()}} and \code{\link[=min_metric_constraint]{min_metric_constraint()}}: the built-in metrics
+described below and any added with \code{\link[=register_metric]{register_metric()}}.
+}
+\section{Built-in metrics}{
+
+Metrics computed from the predicted probabilities alone:\tabular{llll}{
+   Name \tab Meaning \tab Direction \tab Parameters (default) \cr
+   \code{auc} \tab Area under the ROC curve \tab maximize \tab  \cr
+   \code{pauc} \tab Partial AUC over sensitivities of at least \code{sens_floor} \tab maximize \tab \code{sens_floor} (0.9), \code{partial_auc_correct} (\code{TRUE}: rescaled so that 0.5 is chance and 1 is perfect) \cr
+   \code{specificity_at_sensitivity} \tab Highest specificity among thresholds with sensitivity of at least \code{target_sensitivity} \tab maximize \tab \code{target_sensitivity} (0.9) \cr
+   \code{sensitivity_at_specificity} \tab Highest sensitivity among thresholds with specificity of at least \code{target_specificity} \tab maximize \tab \code{target_specificity} (0.9) \cr
+}
+
+
+Metrics computed after classifying at a cut-off. All take \code{cutoff_prob}
+(0.5) and \code{cutoff_strategy} (\code{"fixed"}, \code{"prevalence"} or \code{"youden"}),
+which are most conveniently set for all of them at once through
+\code{\link[=define_objectives]{define_objectives()}}:\tabular{lll}{
+   Name \tab Meaning \tab Direction \cr
+   \code{sensitivity} \tab True positive rate \tab maximize \cr
+   \code{specificity} \tab True negative rate \tab maximize \cr
+   \code{balanced_accuracy} \tab Mean of sensitivity and specificity \tab maximize \cr
+   \code{precision} \tab Positive predictive value \tab maximize \cr
+   \code{npv} \tab Negative predictive value \tab maximize \cr
+   \code{f1} \tab Harmonic mean of precision and sensitivity \tab maximize \cr
+}
+
+
+Metrics that use the cohorts. They use the cohort labels that
+\code{\link[=optimize_panel]{optimize_panel()}} supplies when the input is a list of cohorts. With a
+single cohort \code{stratified_auc}, \code{min_cohort_auc} and \code{max_cohort_brier}
+reduce to the overall AUC and Brier score, and the other three are 0:\tabular{lll}{
+   Name \tab Meaning \tab Direction \cr
+   \code{stratified_auc} \tab Probability that a case scores higher than a control of the same cohort: the per-cohort AUCs averaged with weights proportional to the number of case-control pairs \tab maximize \cr
+   \code{min_cohort_auc} \tab AUC in the cohort where it is lowest \tab maximize \cr
+   \code{cohort_auc_gap} \tab Highest minus lowest per-cohort AUC \tab minimize \cr
+   \code{cohort_auc_var} \tab Variance of the per-cohort AUCs \tab minimize \cr
+   \code{max_cohort_brier} \tab Brier score in the cohort where it is highest \tab minimize \cr
+   \code{cohort_leakage} \tab Share of the variance of the scores explained by cohort within a class (adjusted R-squared, the larger of cases and controls) \tab minimize \cr
+}
+
+
+The size of the panel:\tabular{lll}{
+   Name \tab Meaning \tab Direction \cr
+   \code{num_features} \tab Number of features that have to be measured \tab minimize \cr
+}
+
+
+Parameters are set through the \code{params} argument of \code{\link[=define_objectives]{define_objectives()}},
+for example
+\code{params = list(specificity_at_sensitivity = list(target_sensitivity = 0.95))}.
+}
+
+\examples{
+registry <- metric_registry()
+
+# Available metrics, their direction and whether they need a cutoff
+data.frame(
+    direction = vapply(registry, `[[`, character(1), "direction"),
+    cutoff_dependent = vapply(registry, `[[`, logical(1), "cutoff_dependent"),
+    label = vapply(registry, `[[`, character(1), "label")
+)
+}
+\seealso{
+\code{\link[=register_metric]{register_metric()}} to add a metric.
 }

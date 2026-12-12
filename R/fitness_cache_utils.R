@@ -28,7 +28,53 @@ NULL
 .new_fitness_cache <- function() {
   cache <- new.env(parent = emptyenv())
   cache$data <- new.env(parent = emptyenv())
+  # Search accounting: how often the engine asked for a fitness value, how
+  # many of those requests needed a model to be fitted, and the time spent
+  # fitting. The difference between calls and fits is served from the cache.
+  cache$calls <- 0L
+  cache$fits <- 0L
+  cache$fit_seconds <- 0
+  # Every distinct panel that was fitted, in the order the search first asked
+  # for it: its base features, the objective vector handed to the engine and
+  # whether the panel was feasible.
+  cache$log <- list()
+  # Evaluation budget: once `fits` reaches it, panels that have not been
+  # scored are refused (see .evaluate_fitness_population()).
+  cache$budget <- Inf
+  cache$refused <- 0L
   cache
+}
+
+# TRUE once the evaluation budget is spent.
+.budget_spent <- function(cache) {
+  !is.null(cache) && cache$fits >= cache$budget
+}
+
+# What an infeasible candidate hands to the engine: the penalty on every
+# objective. The mark lets the log record that the candidate was infeasible
+# without inferring it from the numbers, which a metric could also return.
+.infeasible_value <- function(n_objectives) {
+  structure(rep(.FITNESS_PENALTY, n_objectives), infeasible = TRUE)
+}
+
+# Score one candidate that was not in the cache, recording the cost.
+.score_uncached <- function(cache, key, selection, evaluate_selection) {
+  started <- proc.time()[["elapsed"]]
+  value <- evaluate_selection(selection)
+  feasible <- !isTRUE(attr(value, "infeasible"))
+  value <- as.numeric(value)
+  if (!is.null(cache)) {
+    cache$fits <- cache$fits + 1L
+    cache$fit_seconds <- cache$fit_seconds +
+      (proc.time()[["elapsed"]] - started)
+    cache$log[[cache$fits]] <- list(
+      base_features = selection$base_features,
+      value = value,
+      feasible = feasible
+    )
+  }
+  .cache_set(cache, key, value)
+  value
 }
 
 .cache_get <- function(cache, key) {
@@ -60,21 +106,7 @@ NULL
   cache <- .new_fitness_cache()
   force(feature_transform)
 
-  # Check for reference_feature attribute on any matrix
-  ref_col <- NULL
-  for (mat in matrices) {
-    rc <- attr(mat, "reference_feature")
-    if (!is.null(rc)) {
-      ref_col <- rc
-      break
-    }
-  }
-
   function(selected_base_features) {
-    if (!is.null(ref_col) && !(ref_col %in% selected_base_features)) {
-      selected_base_features <- c(ref_col, selected_base_features)
-    }
-
     key <- .panel_key(selected_base_features)
     cached <- .cache_get(cache, key)
     if (!is.null(cached)) {
@@ -82,11 +114,7 @@ NULL
     }
 
     base_matrices <- lapply(matrices, function(mat) {
-      sub_mat <- mat[, selected_base_features, drop = FALSE]
-      if (!is.null(ref_col)) {
-        attr(sub_mat, "reference_feature") <- ref_col
-      }
-      sub_mat
+      mat[, selected_base_features, drop = FALSE]
     })
 
     if (feature_transform != "none" && length(selected_base_features) >= 2L) {
@@ -122,19 +150,29 @@ NULL
   as.numeric(converted)
 }
 
+# Objective values for one decision vector or a matrix of them. A panel is
+# fitted once and then served from the cache. When the evaluation budget is
+# spent, a panel that has not been scored is neither fitted nor cached: it
+# receives the infeasibility penalty, so it cannot displace a scored panel,
+# and the search is stopped at the end of the generation.
 .evaluate_fitness_population <- function(x, selector, evaluate_selection,
                                          n_objectives, cache = NULL,
                                          context = NULL) {
   if (is.null(dim(x))) {
     selection <- selector(x)
     key <- .panel_key(selection$base_features, context = context)
+    if (!is.null(cache)) {
+      cache$calls <- cache$calls + 1L
+    }
     cached <- .cache_get(cache, key)
     if (!is.null(cached)) {
       return(cached)
     }
-    value <- evaluate_selection(selection)
-    .cache_set(cache, key, value)
-    return(value)
+    if (.budget_spent(cache)) {
+      cache$refused <- cache$refused + 1L
+      return(rep(.FITNESS_PENALTY, n_objectives))
+    }
+    return(.score_uncached(cache, key, selection, evaluate_selection))
   }
 
   selections <- lapply(seq_len(nrow(x)), function(i) selector(x[i, ]))
@@ -142,15 +180,21 @@ NULL
     .panel_key(selection$base_features, context = context)
   }, character(1))
   result <- matrix(NA_real_, nrow = nrow(x), ncol = n_objectives)
+  if (!is.null(cache)) {
+    cache$calls <- cache$calls + nrow(x)
+  }
 
   for (key in unique(keys)) {
     idx <- which(keys == key)
     cached <- .cache_get(cache, key)
     if (!is.null(cached)) {
       value <- cached
+    } else if (.budget_spent(cache)) {
+      cache$refused <- cache$refused + length(idx)
+      value <- rep(.FITNESS_PENALTY, n_objectives)
     } else {
-      value <- evaluate_selection(selections[[idx[[1L]]]])
-      .cache_set(cache, key, value)
+      value <- .score_uncached(cache, key, selections[[idx[[1L]]]],
+                               evaluate_selection)
     }
     result[idx, ] <- matrix(rep(value, length(idx)),
                             nrow = length(idx), byrow = TRUE)

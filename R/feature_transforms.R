@@ -4,8 +4,7 @@
 #' used to transform feature matrices during optimization.
 #'
 #' @name transform-registry
-#' @useDynLib MOBID, .registration = TRUE
-#' @importFrom Rcpp sourceCpp
+#' @noRd
 NULL
 
 #' Compute pairwise difference between matrix columns
@@ -20,9 +19,9 @@ NULL
 #' x = matrix(rep(1:p, n), nrow = n, ncol = p, byrow = TRUE)
 #' colnames(x) = paste0("X", 1:p)
 #' pairwise_col_diff(x)
-pairwise_col_diff = function(x){
+pairwise_col_diff <- function(x) {
   if (is.null(colnames(x))) {
-    stop("x must have column names")
+    stop("`x` must have column names.", call. = FALSE)
   }
 
   p <- ncol(x)
@@ -54,8 +53,8 @@ pairwise_col_diff = function(x){
   }
 
   # Sort columns
-  col_order = order(colnames(x))
-  x = x[, col_order, drop = FALSE]
+  col_order <- order(colnames(x))
+  x <- x[, col_order, drop = FALSE]
 
   # Call Rcpp function
   .pairwise_col_diff_cpp(x, colnames(x))
@@ -88,13 +87,19 @@ pairwise_col_diff = function(x){
 #' @examples
 #' # Register a custom centering transform
 #' register_feature_transform(
-#'   "center",
-#'   function(x) scale(x, center = TRUE, scale = FALSE),
-#'   "Center each feature (subtract column means)"
+#'     "center",
+#'     function(x) scale(x, center = TRUE, scale = FALSE),
+#'     "Center each feature (subtract column means)",
+#'     overwrite = TRUE
 #' )
 #'
-#' # List all registered transforms
-#' feature_transform_registry()
+#' # Names of the registered transforms
+#' names(feature_transform_registry())
+#'
+#' centred <- feature_transform_registry()$center$fun(
+#'     matrix(1:6, 3, 2, dimnames = list(NULL, c("a", "b")))
+#' )
+#' colMeans(centred)
 #'
 #' @seealso [feature_transform_registry()], [optimize_panel()]
 #' @export
@@ -219,62 +224,6 @@ transform_pairwise_log_ratios <- function(x) {
   pairwise_col_diff(log(x))
 }
 
-#' Reference normalization transform
-#'
-#' Normalizes all features relative to a specified reference feature (e.g., a
-#' housekeeping gene). The reference feature must be specified via the
-#' `"reference_feature"` attribute on the input matrix.
-#'
-#' @param x A numeric matrix with column names. Must have a `"reference_feature"`
-#'   attribute specifying which column to use as the reference.
-#' @return Matrix with (p - 1) columns, one for each non-reference feature.
-#'   Column names follow the pattern "Feature--Reference".
-#'
-#' @examples
-#' \dontrun{
-#' x <- matrix(rnorm(30), nrow = 10, ncol = 3)
-#' colnames(x) <- c("GeneA", "GeneB", "Housekeeping")
-#' attr(x, "reference_feature") <- "Housekeeping"
-#' result <- transform_reference_norm(x)
-#' }
-#'
-#' @noRd
-transform_reference_norm <- function(x) {
-  ref_feature <- attr(x, "reference_feature")
-  if (is.null(ref_feature)) {
-    stop(
-      "Transform 'reference_norm' requires 'reference_feature' attribute. ",
-      "Set via: attr(x, 'reference_feature') <- 'FeatureName'",
-      call. = FALSE
-    )
-  }
-
-  if (!ref_feature %in% colnames(x)) {
-    stop(
-      "Reference feature '", ref_feature, "' not found in data. ",
-      "Available: ", paste(colnames(x), collapse = ", "),
-      call. = FALSE
-    )
-  }
-
-  col_names <- colnames(x)
-  other_cols <- setdiff(col_names, ref_feature)
-
-  if (length(other_cols) == 0L) {
-    warning(
-      "Transform 'reference_norm' requires at least one non-reference feature; ",
-      "returning original matrix.",
-      call. = FALSE
-    )
-    return(x)
-  }
-
-  ref_col <- x[, ref_feature]
-  other_matrix <- x[, other_cols, drop = FALSE]
-
-  .reference_diff_cpp(other_matrix, ref_col, ref_feature, other_cols)
-}
-
 # -----------------------------------------------------------------------------
 # Default Registrations
 # -----------------------------------------------------------------------------
@@ -295,10 +244,4 @@ transform_reference_norm <- function(x) {
   "pairwise_log_ratios",
   transform_pairwise_log_ratios,
   "Pairwise log-ratios log(A / B) for all feature pairs"
-)
-
-.register_default_transform(
-  "reference_norm",
-  transform_reference_norm,
-  "Reference normalization (A - ref) for each feature relative to reference"
 )

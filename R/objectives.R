@@ -4,8 +4,9 @@
 #' optimization engine. Built-in metrics are pulled from the registry created in
 #' [`build_objectives()`]; custom entries may be appended for experimental goals.
 #'
-#' @param metrics Character vector of registered metric names (default:
-#'   `c("sensitivity", "specificity")`).
+#' @param metrics Character vector of registered metric names. The default,
+#'   `c("auc", "num_features")`, trades discrimination against the number of
+#'   features to measure and is the default of [optimize_panel()].
 #' @param custom Optional named list of objective descriptors with elements
 #'   `label`, `direction`, and `fun`.
 #' @param params Named list of additional argument lists for specific metrics
@@ -21,7 +22,22 @@
 #'   `cutoff_strategy = "fixed"`.
 #' @return Named list of objective descriptors.
 #' @export
-define_objectives <- function(metrics = c("sensitivity", "specificity"),
+#' @examples
+#' # Default: discrimination, which needs no cutoff, against panel size
+#' objectives <- define_objectives()
+#' vapply(objectives, function(objective) objective$direction, character(1))
+#'
+#' # Sensitivity and specificity at the cutoff that maximises Youden's J
+#' names(define_objectives(c("sensitivity", "specificity", "num_features"),
+#'                         cutoff_strategy = "youden"))
+#'
+#' # A rule-out test: specificity at 95% sensitivity, worst cohort AUC and size
+#' rule_out <- define_objectives(
+#'     c("specificity_at_sensitivity", "min_cohort_auc", "num_features"),
+#'     params = list(specificity_at_sensitivity = list(target_sensitivity = 0.95))
+#' )
+#' names(rule_out)
+define_objectives <- function(metrics = c("auc", "num_features"),
                               custom = NULL,
                               params = list(),
                               directions = NULL,
@@ -30,7 +46,9 @@ define_objectives <- function(metrics = c("sensitivity", "specificity"),
   cutoff_strategy <- match.arg(cutoff_strategy)
 
   # Add cutoff_strategy to params for metrics that use cutoffs
-  cutoff_metrics <- c("sensitivity", "specificity", "balanced_accuracy")
+  cutoff_metrics <- names(Filter(function(entry) {
+    isTRUE(entry$cutoff_dependent)
+  }, metric_registry()))
 
   for (metric_name in intersect(metrics, cutoff_metrics)) {
     if (is.null(params[[metric_name]])) {
@@ -80,6 +98,21 @@ define_objectives <- function(metrics = c("sensitivity", "specificity"),
 #' @return A constraint descriptor (list) with elements `label`, `fun`,
 #'   `threshold`, `metric`, and `direction`.
 #' @export
+#' @examples
+#' # Panels must reach an AUC of 0.7 to be feasible
+#' constraint <- min_metric_constraint("auc", threshold = 0.7)
+#' constraint$label
+#'
+#' sim <- simulate_expression_data(p = 30, n = 40, k = 2, seed = 1)
+#' opt <- optimize_panel(
+#'     sim$x_list, sim$y_list,
+#'     objectives = define_objectives(c("auc", "num_features")),
+#'     constraints = list(constraint),
+#'     max_features = 4, feature_transform = "none", regularized = FALSE,
+#'     algorithm = "NSGA-II", nsga_control = list(popSize = 12, maxiter = 3),
+#'     seed = 1
+#' )
+#' range(solutions(opt)$auc)
 min_metric_constraint <- function(metric,
                                   threshold,
                                   params = list(),

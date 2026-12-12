@@ -2,23 +2,32 @@
 % Please edit documentation in R/pareto_feature_stability.R
 \name{analyze_feature_stability}
 \alias{analyze_feature_stability}
+\alias{print.FeatureStabilityResult}
 \title{Analyze Feature Selection Stability Across Pareto Solutions}
 \usage{
-analyze_feature_stability(
-  result,
-  feature_type = c("features", "base_features")
-)
+analyze_feature_stability(result, feature_type = NULL)
+
+\method{print}{FeatureStabilityResult}(x, n = 6L, ...)
 }
 \arguments{
 \item{result}{An \code{OptimizationResult} or \code{\link{BiomarkerPanelResult}}.}
 
-\item{feature_type}{One of \code{"features"} (default) or \code{"base_features"}.
-When \code{"base_features"}, counts original gene names rather than transformed
-feature names (e.g. pairwise ratios). Only supported for
-\code{OptimizationResult} input.}
+\item{feature_type}{\code{"base_features"} counts the measured features of
+each panel; \code{"features"} counts the transformed model terms (for example
+pairwise differences). The default, \code{NULL}, is \code{"base_features"} for an
+\code{OptimizationResult}, as in \code{\link[=compute_inclusion_frequencies]{compute_inclusion_frequencies()}}, and
+\code{"features"} for a \code{BiomarkerPanelResult}, which stores no other kind.}
+
+\item{x}{A \code{FeatureStabilityResult}.}
+
+\item{n}{Number of features to print.}
+
+\item{...}{Ignored.}
 }
 \value{
-A list with class \code{"FeatureStabilityResult"} containing:
+A list with S3 class \code{"FeatureStabilityResult"}, which has a
+\code{print()} method and is the input of \code{\link[=plot_feature_stability]{plot_feature_stability()}}. It
+contains:
 \describe{
 \item{frequencies}{Data frame with columns \code{feature}, \code{count}, \code{proportion}
 ordered by descending count.}
@@ -35,16 +44,17 @@ between all Pareto-optimal solutions. Accepts either an
 \code{\link{BiomarkerPanelResult}} (legacy path).
 }
 \examples{
-\dontrun{
-# From an OptimizationResult (preferred):
-stability <- analyze_feature_stability(opt_result)
-stability$frequencies
-plot_feature_stability(stability)
-
-# Gene-level frequencies with pairwise transforms:
-stability_genes <- analyze_feature_stability(opt_result,
-                                             feature_type = "base_features")
-}
+sim <- simulate_expression_data(p = 30, n = 40, k = 2, seed = 1)
+opt <- optimize_panel(
+    sim$x_list, sim$y_list,
+    objectives = define_objectives(c("auc", "num_features")),
+    max_features = 4, feature_transform = "none", regularized = FALSE,
+    algorithm = "NSGA-II", nsga_control = list(popSize = 12, maxiter = 3),
+    seed = 1
+)
+stability <- analyze_feature_stability(opt)
+head(stability$frequencies)
+stability$mean_jaccard
 }
 \seealso{
 \code{\link[=compute_inclusion_frequencies]{compute_inclusion_frequencies()}}, \code{\link[=plot_feature_stability]{plot_feature_stability()}}

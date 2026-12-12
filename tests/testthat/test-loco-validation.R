@@ -1,5 +1,5 @@
 # Tests for .make_loco_fitness() and the leave-one-cohort-out fitness path
-# of optimize_panel_transferable().
+# (fitness_mode = "loco").
 
 test_that(".make_loco_fitness requires at least two cohorts", {
   set.seed(21)

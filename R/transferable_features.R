@@ -4,6 +4,7 @@
 #' across cohorts, emphasizing biomarkers with consistent and strong effects.
 #'
 #' @name transferable_features
+#' @noRd
 NULL
 
 #' Select Ridge-Stable Transferable Features
@@ -14,8 +15,10 @@ NULL
 #'
 #' @param x_list A matrix-like object, `SummarizedExperiment`, or list of such
 #'   objects. Rows represent samples and columns represent features.
-#' @param y_list A binary response aligned with `x_list`. Must be a factor with
-#'   levels `c("No", "Yes")`. Provide a list when `x_list` is a list.
+#' @param y_list A binary response aligned with `x_list` (see
+#'   [ensure_binary_response()]), or a list of responses when `x_list` is a
+#'   list. For `SummarizedExperiment` inputs it may instead name a column of
+#'   `colData()`.
 #' @param n_features Maximum number of features to return (default `50`).
 #' @param lambda Optional penalty parameter supplied to [glmnet::glmnet()]. When
 #'   `NULL`, cohort-specific values are chosen via cross-validation.
@@ -45,6 +48,14 @@ NULL
 #' @export
 #'
 #' @importFrom glmnet cv.glmnet glmnet
+#' @inheritSection select_de_features Input scale
+#' @inheritSection select_de_features Selection bias
+#' @examples
+#' sim <- simulate_expression_data(p = 300, n = 40, k = 3, seed = 1)
+#' selected <- select_transferable_features(
+#'     sim$x_list[1:2], sim$y_list[1:2], n_features = 10
+#' )
+#' str(selected, max.level = 1)
 select_transferable_features <- function(x_list,
                                          y_list,
                                          n_features = 50L,
@@ -76,18 +87,36 @@ select_transferable_features <- function(x_list,
   }
 
   lambda_vec <- .resolve_lambda_vector(lambda, length(matrices))
+  # glmnet refuses a binomial fit with fewer than two samples of a class.
+  .require_classes_per_cohort(
+    responses, cohort_names, "select_transferable_features",
+    min_per_class = 2L
+  )
 
   ridge_results <- lapply(seq_along(matrices), function(i) {
     x_mat <- matrices[[i]]
     y_vec <- responses[[i]]
 
     if (is.null(lambda_vec)) {
-      cv_fit <- glmnet::cv.glmnet(
-        x = x_mat,
-        y = y_vec,
-        alpha = 0,
-        family = "binomial",
-        standardize = standardize
+      cv_fit <- tryCatch(
+        glmnet::cv.glmnet(
+          x = x_mat,
+          y = y_vec,
+          alpha = 0,
+          family = "binomial",
+          standardize = standardize
+        ),
+        error = function(e) {
+          stop(
+            "Cross-validated ridge regression failed in cohort '",
+            cohort_names[[i]], "' (", sum(y_vec == 1L), " positive, ",
+            sum(y_vec == 0L), " negative samples): ", conditionMessage(e),
+            " Choosing the penalty by cross-validation needs several samples ",
+            "of each class in every fold; supply `lambda`, or remove or pool ",
+            "the cohort.",
+            call. = FALSE
+          )
+        }
       )
       chosen_lambda <- if (lambda_choice == "lambda_min") {
         cv_fit$lambda.min
@@ -245,8 +274,19 @@ select_transferable_features <- function(x_list,
   min_abs <- cpp_result$min_abs
   sign_agreement <- cpp_result$sign_agreement
 
+  # With a single cohort there is no between-cohort spread to measure, so
+  # features are ranked by coefficient size alone.
+  sd_coeff[is.na(sd_coeff)] <- 0
+
+  # Signal-to-spread ratio with a magnitude floor. Without the floor, a
+  # coefficient that is close to zero but happens to be almost equal in two
+  # cohorts would outrank every real effect.
+  magnitude_floor <- stats::median(mean_abs[is.finite(mean_abs) & mean_abs > 0])
+  if (!is.finite(magnitude_floor)) {
+    magnitude_floor <- 1e-6
+  }
   sign_consistent <- sign_agreement >= sign_consistency_threshold
-  score <- mean_abs / (sd_coeff + 1e-6)
+  score <- mean_abs / (sd_coeff + magnitude_floor)
 
   keep <- is.finite(score) & !is.na(score) & (min_abs >= min_coefficient)
   # Redundant with the threshold: `require_sign_consistency = FALSE` gives the

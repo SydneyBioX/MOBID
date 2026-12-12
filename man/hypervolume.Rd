@@ -45,6 +45,22 @@ Requires the suggested \code{emoa} package.
 \item \code{hypervolume(OptimizationResult)}: Hypervolume of the final Pareto front.
 
 }}
+\examples{
+sim <- simulate_expression_data(p = 30, n = 40, k = 2, seed = 1)
+opt <- optimize_panel(
+    sim$x_list, sim$y_list,
+    objectives = define_objectives(c("auc", "num_features")),
+    max_features = 4, feature_transform = "none", regularized = FALSE,
+    algorithm = "NSGA-II", nsga_control = list(popSize = 12, maxiter = 3),
+    record_history = TRUE, seed = 1
+)
+if (requireNamespace("emoa", quietly = TRUE)) {
+    hypervolume(opt)
+
+    # A fixed reference point makes values comparable between runs
+    hypervolume(opt, ref = c(auc = 0.5, num_features = 5))
+}
+}
 \seealso{
 \code{\link[=hypervolume_history]{hypervolume_history()}} for HV trajectory across NSGA generations.
 }

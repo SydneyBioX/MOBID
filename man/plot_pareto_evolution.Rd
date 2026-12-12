@@ -6,8 +6,8 @@
 \usage{
 plot_pareto_evolution(
   optimization_result,
-  x_metric = "sensitivity",
-  y_metric = "specificity",
+  x_metric = NULL,
+  y_metric = NULL,
   top_n_features = 15L,
   generations = NULL,
   fps = 4,
@@ -21,8 +21,9 @@ plot_pareto_evolution(
 \arguments{
 \item{optimization_result}{An \code{OptimizationResult} from \code{\link[=optimize_panel]{optimize_panel()}}.}
 
-\item{x_metric, y_metric}{Objective names for the Pareto panel axes.
-Defaults \code{"sensitivity"} / \code{"specificity"}.}
+\item{x_metric, y_metric}{Objective names for the Pareto panel axes. By
+default the first two objectives of the search. When only one is given,
+the other is the first objective that differs from it.}
 
 \item{top_n_features}{Integer; number of features to display on the
 right panel. Default \code{15}.}
@@ -61,11 +62,19 @@ by total appearances across the rank-1 population of all recorded
 generations; features not present in a given generation drop to zero.
 }
 \examples{
-\dontrun{
-opt <- optimize_panel(x, y, record_history = TRUE)
-anim <- plot_pareto_evolution(opt)
-anim  # display in RStudio viewer
-plot_pareto_evolution(opt, path = "evolution.gif")
+if (requireNamespace("ggplot2", quietly = TRUE) &&
+    requireNamespace("patchwork", quietly = TRUE) &&
+    requireNamespace("magick", quietly = TRUE)) {
+    sim <- simulate_expression_data(p = 20, n = 40, k = 2, seed = 1)
+    opt <- optimize_panel(
+        sim$x_list, sim$y_list,
+        max_features = 4, feature_transform = "none", regularized = FALSE,
+        algorithm = "NSGA-II", nsga_control = list(popSize = 12, maxiter = 2),
+        record_history = TRUE, seed = 1
+    )
+    animation <- plot_pareto_evolution(opt, top_n_features = 5,
+                                       width = 400, height = 200)
+    length(animation)
 }
 }
 \seealso{

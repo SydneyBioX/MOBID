@@ -28,6 +28,21 @@ NULL
 #'   user-facing direction).
 #' @seealso [hypervolume_history()] for HV trajectory across NSGA generations.
 #' @export
+#' @examples
+#' sim <- simulate_expression_data(p = 30, n = 40, k = 2, seed = 1)
+#' opt <- optimize_panel(
+#'     sim$x_list, sim$y_list,
+#'     objectives = define_objectives(c("auc", "num_features")),
+#'     max_features = 4, feature_transform = "none", regularized = FALSE,
+#'     algorithm = "NSGA-II", nsga_control = list(popSize = 12, maxiter = 3),
+#'     record_history = TRUE, seed = 1
+#' )
+#' if (requireNamespace("emoa", quietly = TRUE)) {
+#'     hypervolume(opt)
+#'
+#'     # A fixed reference point makes values comparable between runs
+#'     hypervolume(opt, ref = c(auc = 0.5, num_features = 5))
+#' }
 setGeneric("hypervolume", function(object, ref = NULL, ref_buffer = 0.05)
   standardGeneric("hypervolume"))
 
@@ -78,6 +93,18 @@ setMethod(
 #' @return A data frame with columns `generation` and `hypervolume`. The
 #'   reference point used is attached as `attr(., "ref")`.
 #' @export
+#' @examples
+#' sim <- simulate_expression_data(p = 30, n = 40, k = 2, seed = 1)
+#' opt <- optimize_panel(
+#'     sim$x_list, sim$y_list,
+#'     objectives = define_objectives(c("auc", "num_features")),
+#'     max_features = 4, feature_transform = "none", regularized = FALSE,
+#'     algorithm = "NSGA-II", nsga_control = list(popSize = 12, maxiter = 3),
+#'     record_history = TRUE, seed = 1
+#' )
+#' if (requireNamespace("emoa", quietly = TRUE)) {
+#'     hypervolume_history(opt, ref = c(auc = 0.5, num_features = 5))
+#' }
 setGeneric("hypervolume_history",
   function(object, ref = NULL, ref_buffer = 0.05, include_dominated = FALSE)
     standardGeneric("hypervolume_history"))
@@ -100,6 +127,13 @@ setMethod(
     if (!all(obj_names %in% names(hist))) {
       stop("Objective columns missing from nsga_history().", call. = FALSE)
     }
+    # Infeasible individuals have no objective values and enclose no volume.
+    scored <- rowSums(!is.finite(as.matrix(hist[, obj_names, drop = FALSE]))) == 0L
+    hist <- hist[scored, , drop = FALSE]
+    if (!nrow(hist)) {
+      stop("No feasible individual was recorded in nsga_history().",
+           call. = FALSE)
+    }
 
     if (is.null(ref)) {
       final_gen <- max(hist$generation)
@@ -111,7 +145,7 @@ setMethod(
       ref <- .auto_reference(as.matrix(final_pareto), directions, ref_buffer)
     }
 
-    gens <- sort(unique(hist$generation))
+    gens <- sort(unique(nsga_history(object)$generation))
     hv <- vapply(gens, function(g) {
       rows <- if (isTRUE(include_dominated)) {
         hist$generation == g
@@ -138,7 +172,7 @@ setMethod(
 .compute_hypervolume <- function(points_user, directions, ref, ref_buffer) {
   if (!requireNamespace("emoa", quietly = TRUE)) {
     stop("Package 'emoa' is required for hypervolume(). Install it with ",
-         "install.packages('emoa').", call. = FALSE)
+         "BiocManager::install('emoa').", call. = FALSE)
   }
 
   if (is.null(ref)) {

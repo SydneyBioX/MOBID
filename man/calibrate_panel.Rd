@@ -6,35 +6,84 @@
 \usage{
 calibrate_panel(
   panel,
-  x_heldout,
-  y_heldout,
+  x_heldout = NULL,
+  y_heldout = NULL,
   cohort_heldout = NULL,
-  np_alpha = 0.15,
-  np_delta = 0.05
+  np_alpha = NULL,
+  np_delta = NULL
 )
 }
 \arguments{
 \item{panel}{A \code{BiomarkerPanelResult} from \code{\link[=fit_panel]{fit_panel()}}.}
 
-\item{x_heldout}{Held-out feature matrix (raw base features).}
+\item{x_heldout}{Held-out data with the panel's base features: a matrix
+with samples in rows, or a \code{SummarizedExperiment}. Defaults to the
+held-out partition stored by \code{\link[=optimize_panel]{optimize_panel()}} when it was run with
+\code{train_ratio + val_ratio < 1}.}
 
-\item{y_heldout}{Held-out response vector (factor with levels \code{"No"}, \code{"Yes"}).}
+\item{y_heldout}{Held-out response aligned with \code{x_heldout}, or the name
+of a \code{colData(x_heldout)} column.}
 
-\item{cohort_heldout}{Optional cohort factor for held-out samples.}
+\item{cohort_heldout}{Optional cohort factor for the held-out samples, or
+the name of a \code{colData(x_heldout)} column.}
 
-\item{np_alpha}{Type I error rate for NP threshold (default 0.15).}
+\item{np_alpha}{Upper bound on the false positive rate. Defaults to the
+value given to \code{\link[=optimize_panel]{optimize_panel()}}, or 0.15.}
 
-\item{np_delta}{Tolerance parameter (default 0.05).}
+\item{np_delta}{Probability with which the bound may be violated.
+Defaults to the value given to \code{\link[=optimize_panel]{optimize_panel()}}, or 0.05.}
 }
 \value{
-A \code{TransferablePanelResult} with NP threshold, per-cohort metrics,
-and weighted variance.
+A \code{TransferablePanelResult} with the NP threshold, per-cohort
+metrics at that threshold, and their sample-size weighted variance
+across cohorts.
 }
 \description{
-Performs NP threshold calibration on a fitted panel using held-out data,
-computing per-cohort metrics and weighted variance for transferability
-assessment. Returns a \code{TransferablePanelResult} extending the input panel.
+Chooses a classification threshold on held-out data so that the false
+positive rate of the fitted panel is at most \code{np_alpha} with probability
+at least \code{1 - np_delta}, and summarises performance per cohort at that
+threshold. Returns a \code{TransferablePanelResult} extending the input panel.
+}
+\details{
+The threshold is an order statistic of the held-out negative ("No")
+scores (the Neyman-Pearson umbrella rule of Tong, Feng and Li, 2018):
+with \code{n} negatives it is the \code{k}-th smallest score for the smallest \code{k}
+such that \code{P(Binomial(n, 1 - np_alpha) >= k) <= np_delta}. The guarantee
+needs no distributional assumption, only that future negatives are
+exchangeable with the held-out ones, and it requires at least
+\code{log(np_delta) / log(1 - np_alpha)} negatives: 19 for the defaults
+(0.15, 0.05) and 59 for (0.05, 0.05). With fewer, the function warns and
+falls back to the empirical \code{1 - np_alpha} quantile, which carries no
+guarantee.
+
+The per-cohort metrics are computed on the same held-out samples that
+set the threshold, so they describe the calibration data. Confirm them on
+an independent cohort with \code{\link[=evaluate_panel]{evaluate_panel()}} and
+\code{cutoff_prob = np_threshold(panel)}.
+}
+\examples{
+sim <- simulate_expression_data(p = 30, n = 120, k = 2, seed = 1)
+result <- optimize_panel(
+    sim$x_list, sim$y_list,
+    objectives = define_objectives(c("auc", "num_features")),
+    max_features = 3, feature_transform = "none", regularized = FALSE,
+    algorithm = "NSGA-II", nsga_control = list(popSize = 12, maxiter = 3),
+    train_ratio = 0.6, seed = 1
+)
+panel <- fit_panel(result, solution_id = 1)
+
+# Uses the held-out 40\% of each cohort stored on the result
+calibrated <- calibrate_panel(panel)
+calibrated
+np_threshold(calibrated)
+per_cohort_metrics(calibrated)
+}
+\references{
+Tong X, Feng Y, Li JJ (2018). Neyman-Pearson classification
+algorithms and NP receiver operating characteristics. Science Advances
+4(2): eaao1659.
 }
 \seealso{
-\code{\link[=fit_panel]{fit_panel()}}, \code{\link[=optimize_panel]{optimize_panel()}}, \code{\link[=evaluate_panel]{evaluate_panel()}}
+\code{\link[=fit_panel]{fit_panel()}}, \code{\link[=optimize_panel]{optimize_panel()}}, \code{\link[=evaluate_panel]{evaluate_panel()}},
+\code{\link[=np_threshold]{np_threshold()}}, \code{\link[=per_cohort_metrics]{per_cohort_metrics()}}
 }

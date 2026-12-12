@@ -1,0 +1,712 @@
+---
+title: "Multi-objective biomarker panel discovery with MOBID"
+author:
+- name: Harry Robertson
+  affiliation: The University of Sydney
+  email: harry.robertson@sydney.edu.au
+package: MOBID
+date: "`r Sys.Date()`"
+output:
+  BiocStyle::html_document:
+    toc: true
+    toc_float: true
+abstract: >
+  MOBID searches high-dimensional omics data for small biomarker panels that
+  balance several criteria at once, such as discrimination, robustness
+  across cohorts and the number of features to measure. This vignette walks
+  through a complete analysis: reducing thousands of features to a feature
+  pool, searching the pool with a multi-objective evolutionary algorithm,
+  fitting a chosen panel, and estimating its performance on a cohort that
+  took no part in any of the earlier steps.
+vignette: >
+  %\VignetteIndexEntry{Multi-objective biomarker panel discovery with MOBID}
+  %\VignetteEngine{knitr::rmarkdown}
+  %\VignetteEncoding{UTF-8}
+---
+
+```{r setup, include = FALSE}
+knitr::opts_chunk$set(
+    collapse = TRUE,
+    comment = "#>",
+    fig.width = 6.5,
+    fig.height = 4.5,
+    fig.align = "center"
+)
+```
+
+# Introduction
+
+A diagnostic or prognostic test that reaches the clinic usually measures a
+handful of molecules, not a transcriptome. Discovery data look very
+different: tens of thousands of features measured on tens or hundreds of
+samples, often pooled from several cohorts that differ in platform, site
+and patient mix. Getting from one to the other means choosing a small set
+of features, and that choice has to satisfy several requirements that pull
+against each other:
+
+* the panel should separate the classes well;
+* it should do so in every cohort, not only on average;
+* a rule-out test needs high specificity *at* a sensitivity fixed in
+  advance, a rule-in test the reverse;
+* every extra feature adds assay cost and another way to fail.
+
+Methods that optimise a single criterion, such as the penalised likelihood
+of `r BiocStyle::CRANpkg("glmnet")`, return one model per tuning value and leave the
+other requirements to be checked afterwards. `r BiocStyle::Biocpkg("MOBID")` treats
+panel selection as a multi-objective optimisation problem instead. It
+searches feature subsets with NSGA-II or NSGA-III (through
+`r BiocStyle::CRANpkg("rmoo")`) and returns the *Pareto front*: the panels for which
+no other panel found is at least as good on every objective and better on
+one. The analyst then picks a panel from the front knowing what each
+choice costs.
+
+## Where MOBID fits
+
+MOBID sits downstream of normalisation and quality control. It takes
+log-scale expression matrices or `r BiocStyle::Biocpkg("SummarizedExperiment")`
+objects, one per cohort, and it uses `r BiocStyle::Biocpkg("limma")` for the
+differential-expression pre-filter. Several Bioconductor packages address
+neighbouring problems:
+
+* `r BiocStyle::Biocpkg("ClassifyR")` is a general framework for cross-validated
+  classification with feature selection inside the resampling loop. It
+  evaluates classifiers; it does not search feature subsets against
+  several objectives.
+* `r BiocStyle::Biocpkg("mixOmics")` offers sparse multivariate methods (sPLS-DA,
+  MINT for several studies) that select features through a sparsity
+  penalty on latent components and optimise one criterion.
+* `r BiocStyle::Biocpkg("limma")` ranks features one at a time and does not assess
+  how they work together.
+
+MOBID complements these: it adds an explicit search over small panels
+with user-defined, cohort-aware objectives and hard constraints, and it
+keeps the whole front rather than a single winner.
+
+## What the search can and cannot do
+
+With `p` features and `n` samples, `p >> n`, a search over subsets of all
+features would fit noise: among millions of candidate panels some will
+separate any 100 samples by chance. MOBID therefore works in two stages.
+A `select_*_features()` function first reduces the features to a *pool*
+of tens to a few hundred, and `optimize_panel()` searches only the pool,
+scoring every candidate by resampling. Three points run through this
+vignette:
+
+1. Feature selection uses the outcome. Any sample used to choose the pool
+   has influenced the panel, so performance must be reported on samples
+   that were kept out of *both* stages.
+2. The front holds the best of many candidates scored on the same
+   resampling. Its metrics are optimistic and are for comparing panels,
+   not for reporting.
+3. A search is not automatically better than a simpler method. When the
+   only criteria are discrimination and panel size, a lasso path stopped
+   at a few non-zero coefficients, or forward selection, is a strong and
+   far cheaper baseline, and it is worth running one alongside, as is done
+   [below](#baseline). The multi-objective search is aimed at what those
+   methods cannot express:
+   criteria that are not a likelihood, such as discrimination in the
+   worst cohort or specificity at a fixed sensitivity, several of them at
+   once, and a set of alternative panels of each size rather than a single
+   one.
+
+# Installation
+
+```{r install, eval = FALSE}
+if (!requireNamespace("BiocManager", quietly = TRUE)) {
+    install.packages("BiocManager")
+}
+BiocManager::install("MOBID")
+```
+
+```{r load, message = FALSE}
+library(MOBID)
+library(SummarizedExperiment)
+```
+
+# The workflow at a glance
+
+| Step | Function | Result |
+|:-----|:---------|:-------|
+| Reduce features to a pool | `select_de_features()` and the other `select_*_features()` functions | character vector of feature names |
+| Choose objectives | `define_objectives()`, `min_metric_constraint()` | list of objectives |
+| Search the pool | `optimize_panel()` | `OptimizationResult` (the Pareto front) |
+| Inspect the front | `summarize_solutions()`, `analyze_feature_stability()` | data frames |
+| Look beyond the front | `evaluated_panels()` | every panel the search scored |
+| Fit one panel | `fit_panel()` | `BiomarkerPanelResult` |
+| Estimate performance | `evaluate_panel()`, `evaluate_panel_by_cohort()` | metrics on new samples |
+| Fix a threshold | `calibrate_panel()` | `TransferablePanelResult` |
+
+# Example data
+
+`simulate_expression_data()` generates log-scale expression for several
+cohorts. Here there are 2,000 features and 50 samples per cohort; 60
+features are weakly associated with the outcome, and each cohort has its
+own offset and its own shifts on a random subset of features, which
+stands in for batch and platform effects.
+
+```{r simulate}
+sim <- simulate_expression_data(p = 2000, n = 50, k = 4, seed = 2024)
+vapply(sim$x_list, dim, integer(2))
+```
+
+Real data would arrive as one `SummarizedExperiment` per cohort, with
+features in rows, samples in columns and the outcome in `colData`. We
+build the same structure here.
+
+```{r experiments}
+cohorts <- Map(function(x, y) {
+    SummarizedExperiment(
+        assays = list(logexpr = t(x)),
+        colData = DataFrame(status = y)
+    )
+}, sim$x_list, sim$y_list)
+cohorts$cohort1
+table(cohorts$cohort1$status)
+```
+
+Every function that takes data accepts either form. Matrices have samples
+in rows and features in columns, and come with a separate response
+vector; for `SummarizedExperiment` objects the response can be named as a
+`colData` column. A study held in a single object can be split into
+cohorts with, for example,
+`lapply(split(seq_len(ncol(se)), se$study), function(i) se[, i])`.
+
+The outcome is coded as a factor with levels `No` and `Yes`. Other
+labels are mapped by `ensure_binary_response()`, which recognises common
+names (`control`/`case`, `0`/`1`, ...) and otherwise asks which label is
+the positive class rather than guessing.
+
+## Setting the test cohort aside
+
+The fourth cohort is put away now. It takes no part in feature selection,
+search, model fitting or threshold calibration, and is used once, at the
+end.
+
+```{r split}
+training <- cohorts[1:3]
+test <- cohorts$cohort4
+```
+
+# Reducing features to a pool
+
+`select_de_features()` fits a `limma` model in each training cohort and
+combines the cohort-wise statistics, so that features supported by
+several cohorts rank first.
+
+```{r pool}
+pool <- select_de_features(training, "status", n_features = 30)
+head(pool)
+```
+
+In a simulation we can check the pool against the truth.
+
+```{r pool-check}
+mean(pool %in% sim$metadata$informative_genes)
+```
+
+The other selectors rank features by different criteria and can be
+combined by taking unions or intersections of their results.
+
+| Function | Ranks features by |
+|:---------|:------------------|
+| `select_de_features()` | differential expression combined across cohorts |
+| `select_discriminative_features()` | per-cohort AUC, penalising features that separate cohorts or change direction |
+| `select_transferable_features()` | sign-consistent coefficients of per-cohort penalised models |
+| `select_nonredundant_features()` | relevance, discounted by correlation with features already chosen |
+| `select_ruleout_features()` | specificity at a high target sensitivity |
+| `select_ruv_features()` | differential expression after removing unwanted variation |
+| `select_features_for_ratios()` | informative features and outcome-neutral reference features for ratio panels |
+
+The size of the pool is the main driver of run time and of the risk of
+overfitting in the search; 20 to 50 features is a sensible start for a
+panel of up to six.
+
+# Choosing objectives
+
+Objectives are named entries of the metric registry.
+
+```{r registry}
+registry <- metric_registry()
+data.frame(
+    direction = vapply(registry, `[[`, character(1), "direction"),
+    needs_cutoff = vapply(registry, `[[`, logical(1), "cutoff_dependent"),
+    row.names = names(registry)
+)
+```
+
+We ask for three things: overall discrimination (`auc`), discrimination
+in the worst cohort (`min_cohort_auc`) and few features (`num_features`).
+These criteria do not depend on a classification cutoff, which makes
+them stable objectives for small samples; the cutoff is set afterwards.
+The cohorts simulated here have the same fraction of cases. When they do
+not, replace `auc` by `stratified_auc`, which compares each case only
+with controls of its own cohort: the candidate models contain a cohort
+intercept, so the pooled `auc` is raised by differences in case fraction
+between cohorts even if no feature carries signal.
+
+```{r objectives}
+objectives <- define_objectives(c("auc", "min_cohort_auc", "num_features"))
+vapply(objectives, function(objective) objective$direction, character(1))
+```
+
+Without an `objectives` argument, `optimize_panel()` uses `auc` and
+`num_features`. A search needs at least two objectives. A rule-out test
+would trade specificity at a required sensitivity against panel size:
+`define_objectives(c("specificity_at_sensitivity", "num_features"), params = list(specificity_at_sensitivity = list(target_sensitivity = 0.95)))`.
+Hard requirements are expressed as constraints, for example
+`min_metric_constraint("auc", 0.7)`, and custom metrics are added with
+`register_metric()`.
+
+# Searching the pool
+
+`optimize_panel()` encodes a candidate panel as a vector of weights over
+the pool; the features with the largest weights form the panel. Each
+candidate is scored by fitting a logistic model to the panel and
+computing the objectives on predictions for samples the model was not
+fitted to.
+
+Two defaults matter for multi-cohort omics data:
+
+* `feature_transform = "pairwise_ratios"` replaces the selected features
+  by all pairwise differences of their log values, that is, by log
+  ratios. A shift that affects every feature of a sample or cohort
+  cancels in a ratio, so the panel does not depend on global
+  normalisation.
+* `regularized = TRUE` fits the candidates by elastic net, which handles
+  the collinear ratio terms.
+
+The search below also sets aside 30% of every training cohort, which is
+used later to calibrate the classification threshold. Those samples must
+not influence the pool either, and `select_de_features()` uses the
+outcome. We therefore pass the selector to `optimize_panel()` as a
+function. It is called with the samples that remain after the held-out
+share has been removed, as a list of feature matrices and a list of
+outcomes with one element per cohort, and returns the pool.
+
+```{r optimise}
+select_pool <- function(x_list, y_list) {
+    select_de_features(x_list, y_list, n_features = 30)
+}
+
+result <- optimize_panel(
+    training, "status",
+    objectives = objectives,
+    feature_pool = select_pool,
+    max_features = 6,
+    train_ratio = 0.7,
+    nsga_control = list(popSize = 28, maxiter = 8, n_partitions = 6),
+    record_history = TRUE,
+    seed = 1
+)
+result
+```
+
+The arguments, in turn:
+
+* `train_ratio = 0.7` holds out 30% of every training cohort. Neither the
+  selector nor the search sees these samples; they are stored on the
+  result and used below to calibrate the classification threshold. A pool
+  passed as names, such as `pool` above, is used as it is: if it was
+  chosen from all samples, the held-out share is no longer independent of
+  the panel.
+* `nsga_control` sets the search budget: `popSize` candidates per
+  generation for `maxiter` generations. The budget here is small so that
+  the vignette builds quickly. The defaults are much larger and, with a
+  cost of roughly a tenth of a second per candidate, can run for a long
+  time; start small and increase the budget while the front keeps
+  improving (see [Has the search converged?](#convergence)).
+  `n_partitions` sets the number of NSGA-III reference directions, which
+  should not exceed `popSize`. The argument `max_evaluations` bounds the
+  run directly: it is the largest number of distinct panels the search
+  may fit, after which the search stops and returns the front of the
+  panels scored up to that point.
+* `seed` makes the partition, the resampling folds and the search
+  reproducible for this call, and leaves the session's random number
+  stream untouched.
+
+## How candidates are scored
+
+`fitness_mode` selects the resampling scheme.
+
+| `fitness_mode` | Each candidate is scored on |
+|:---------------|:----------------------------|
+| `"cv"` (default) | out-of-fold predictions of k-fold cross-validation, stratified by cohort and class |
+| `"within_cohort_val"` | a validation share of every cohort (`val_ratio > 0`) |
+| `"within_cohort_rotating"` | the mean over several train/validation splits |
+| `"loco"` | predictions for each cohort from a model fitted to the others |
+| `"in_sample"` | the training samples themselves (fast, overfits; for debugging) |
+
+# Inspecting the front
+
+```{r front}
+front <- summarize_solutions(result)
+front
+```
+
+Each row is a panel that no other panel the search scored dominates:
+none is at least as good on all three objectives and better on one. The
+solutions are numbered by panel size. Larger panels reach a higher
+cross-validated AUC, which is the trade-off the front makes explicit.
+
+The features of a solution are available in two forms: the features to
+measure, and the model terms built from them.
+
+```{r features}
+get_solution_base_features(result, 1)
+get_solution_features(result, 1)
+```
+
+Features that recur across the front are better candidates for an assay
+than features that appear once.
+
+```{r stability}
+analyze_feature_stability(result)
+```
+
+## Panels the front leaves out {#near-optimal}
+
+The front keeps, for each trade-off, the best panel the search scored.
+The search scored many more panels, and most of the differences between them
+are smaller than the uncertainty of the estimates. For a classifier that
+is fixed in advance, the standard error of an AUC follows from the
+number of cases and controls (Hanley and McNeil, 1982, *Radiology*
+143:29-36).
+
+```{r auc-se}
+auc_se <- function(auc, n_cases, n_controls) {
+    q1 <- auc / (2 - auc)
+    q2 <- 2 * auc^2 / (1 + auc)
+    sqrt((auc * (1 - auc) + (n_cases - 1) * (q1 - auc^2) +
+        (n_controls - 1) * (q2 - auc^2)) / (n_cases * n_controls))
+}
+n_class <- table(training_data(result)$y)
+auc_se(0.95, n_cases = n_class[["Yes"]], n_controls = n_class[["No"]])
+```
+
+A cross-validated AUC is less precise than that, because the models
+differ between folds. A gap of 0.02 between two panels is therefore of
+the order of one standard error, and the panel with the highest value
+among more than a hundred is partly there by chance.
+`evaluated_panels()` returns every panel the search scored, and with
+`within` only the panels whose value is within that tolerance of the
+best panel of the same size.
+
+```{r near-optimal}
+close <- evaluated_panels(result, within = 0.02)
+table(close$n_features)
+```
+
+The front holds `r sum(front$n_features == 4)` of the
+`r sum(close$n_features == 4)` panels of four features in this set. The
+column `gap` is the distance from the best panel of that size, and
+`solution_id` is filled for the panels that are on the front.
+
+```{r near-optimal-four}
+four <- close[close$n_features == 4, ]
+four[, c("auc", "min_cohort_auc", "gap", "solution_id")]
+sort(table(unlist(four$base_features)), decreasing = TRUE)
+```
+
+A feature that is in nearly all of these panels is one the search kept
+returning to. The list covers only the panels the search happened to
+score, `r sum(evaluated_panels(result)$n_features == 4)` of the
+`r format(choose(length(feature_pool(result)), 4), big.mark = ",")`
+panels of four features that can be formed from this pool, so it shows
+that alternatives exist, not how many there are or which features are
+indispensable. The panels listed can be exchanged for one another at a
+cost too small to measure with these data, which leaves room to choose
+on other grounds, such as an assay that already exists or a transcript
+that is abundant enough to measure reliably. Any
+panel of the archive can be fitted in the same way as a solution of the
+front, with `fit_panel(result, features = four$base_features[[2]])`. Its
+search-time value is as optimistic as those of the front, so it needs
+the same test on independent samples.
+
+## Has the search converged? {#convergence}
+
+With `record_history = TRUE` the hypervolume dominated by the front can
+be followed over the generations. A curve that is still rising means
+that a larger budget would find better panels.
+
+```{r hypervolume, eval = requireNamespace("emoa", quietly = TRUE)}
+trace <- hypervolume_history(result)
+plot(trace$generation, trace$hypervolume, type = "b",
+     xlab = "Generation", ylab = "Dominated hypervolume")
+```
+
+The result also records what the search cost. Time is spent on fitting
+and scoring panels the search has not seen before, so the number of
+distinct panels is the unit to budget in: a short run gives the cost of
+one panel, and with it an estimate for a larger `nsga_control` or a
+value for `max_evaluations`. When the time taken by the first generation
+projects a minute or more for the remaining ones, the search prints that
+projection itself.
+
+```{r search-stats}
+stats <- control_parameters(result)$search_stats
+unlist(stats[c("fitness_calls", "distinct_panels")])
+```
+
+Here each distinct panel took about
+`r round(1000 * stats$seconds_scoring / stats$distinct_panels)` ms.
+
+# Fitting a panel
+
+`fit_panel()` refits one solution on all the training samples the search
+used. Without `solution_id` it takes the most balanced solution: the one
+whose worst objective, after rescaling each objective over the front, is
+best.
+
+```{r fit}
+panel <- fit_panel(result)
+panel
+panel_base_features(panel)
+```
+
+# Performance on the test cohort
+
+The test cohort has not been used so far, so this is an honest estimate
+of how the panel performs in a new cohort.
+
+```{r evaluate}
+evaluation <- evaluate_panel(panel, test, "status")
+evaluation$metrics
+```
+
+Compare the AUC with the cross-validated value stored on the front
+(`panel_metrics(panel)`): some loss is expected, because the front
+reports the best of many candidates and because a new cohort brings its
+own shifts.
+
+Scoring every solution of the front on the test cohort shows how far the
+search-time estimates carry over. This comparison is descriptive.
+Choosing the panel that does best here would turn the test cohort into
+training data.
+
+```{r front-test}
+on_test <- evaluate_pareto_solutions(
+    result, test, "status",
+    objectives = define_objectives("auc"), verbose = FALSE
+)
+data.frame(
+    solution_id = front$solution_id,
+    n_features = front$n_features,
+    auc_search = round(front$auc, 3),
+    auc_test = round(on_test$auc, 3)
+)
+```
+
+`plot_pareto_front()` plots the values on the test cohort. Its axes are
+the objectives of the search, scored on the data it is given; the
+worst-cohort AUC is not defined for a single cohort, so the plot is asked
+for the other two.
+
+```{r front-plot, eval = requireNamespace("ggplot2", quietly = TRUE)}
+plot_pareto_front(
+    result, test, "status",
+    objectives = define_objectives(c("auc", "num_features")),
+    verbose = FALSE
+)
+```
+
+## Cohort by cohort
+
+`evaluate_panel_by_cohort()` reports each cohort separately. Only the
+last row is an out-of-sample result; the first three cohorts contain the
+training samples.
+
+```{r by-cohort}
+evaluate_panel_by_cohort(panel, cohorts, "status")
+```
+
+The AUC is similar across cohorts, but sensitivity and specificity at the
+default cutoff of 0.5 are not. Ranking samples transfers between cohorts
+more readily than a probability threshold does, which is why the
+threshold deserves its own step.
+
+## A lasso baseline {#baseline}
+
+The introduction recommended running a simpler method alongside the
+search. The lasso path is the natural candidate: as its penalty is
+relaxed, features enter the model a few at a time, so one fit yields a
+model of nearly every size. We give it the same information as the
+search, namely the training samples and the pool stored on the result,
+so that it too has seen neither the held-out share nor the test cohort.
+The candidate models of the search contain an intercept for each cohort.
+Centring every feature within its cohort gives the lasso the equivalent
+and does not use the outcome.
+
+```{r baseline, message = FALSE}
+library(glmnet)
+train <- training_data(result)
+centred <- train$x - apply(train$x, 2, ave, train$cohort)
+path <- glmnet(centred, train$y, family = "binomial", nlambda = 400)
+
+# The least penalised model of each size, up to six features
+sizes <- sort(unique(path$df[path$df > 0 & path$df <= 6]))
+steps <- vapply(sizes, function(size) max(which(path$df == size)),
+                integer(1))
+```
+
+Each model is scored on the test cohort. Within a single cohort the AUC
+depends only on the order of the scores, so the test cohort needs no
+centring.
+
+```{r baseline-test}
+test_x <- t(assay(test))[, colnames(train$x)]
+scores <- predict(path, test_x, s = path$lambda[steps])
+lasso <- data.frame(
+    n_features = sizes,
+    auc_test_lasso = apply(scores, 2, function(score) {
+        as.numeric(pROC::auc(test$status, score, levels = c("No", "Yes"),
+                             direction = "<", quiet = TRUE))
+    })
+)
+searched <- data.frame(
+    n_features = front$n_features,
+    auc_test_search = on_test$auc
+)
+round(merge(searched, lasso, by = "n_features", all = TRUE), 3)
+```
+
+Read the table with the size of the test cohort in mind.
+
+```{r baseline-se}
+n_test <- table(test$status)
+auc_se(0.95, n_cases = n_test[["Yes"]], n_controls = n_test[["No"]])
+```
+
+A difference of a few hundredths between two AUCs estimated on
+`r ncol(test)` samples, in either direction, is within sampling error,
+and the table makes several such comparisons (`pROC::roc.test()` with
+`paired = TRUE` is the formal test for one of them). The table gives no
+reason to prefer either method on discrimination and panel size, and the
+lasso path took a fraction of a second where the search spent
+`r round(stats$seconds_total)` seconds. When those two criteria are all
+that matter, the lasso panel is the simpler choice.
+
+The table covers only what both methods can do. It leaves out the other
+objective of this search, discrimination in the worst cohort, and
+everything else a penalised likelihood does not target: metrics at a
+fixed operating point, hard constraints, and the
+[set of near-equivalent panels](#near-optimal) of each size. The lasso
+here was also given the features themselves, whereas the search scores
+ratios of them; a lasso can be run on ratios too, but it then penalises
+the number of ratios and not the number of features to measure. Whether
+these matter depends on the test being developed.
+Running the baseline shows what the additional machinery buys for the
+data at hand.
+
+# Calibrating the classification threshold
+
+`calibrate_panel()` chooses the threshold on the held-out share of the
+training cohorts with the Neyman-Pearson umbrella algorithm: it returns
+the smallest threshold for which the false positive rate is at most
+`np_alpha`, with probability at least `1 - np_delta` over the draw of
+the held-out samples.
+
+```{r calibrate}
+calibrated <- calibrate_panel(panel, np_alpha = 0.15, np_delta = 0.05)
+np_threshold(calibrated)
+per_cohort_metrics(calibrated)
+```
+
+The guarantee is bought with sensitivity, and the price is higher the
+fewer held-out controls there are: with a few dozen controls the
+threshold has to sit near the top of their scores. A calibrated panel is
+evaluated at its own threshold unless `cutoff_prob` says otherwise, so
+scoring it on the test cohort shows the operating point a user of the
+panel would actually get.
+
+```{r calibrated-test}
+evaluate_panel(calibrated, test, "status")$metrics
+```
+
+`find_threshold_for_sensitivity()` is the counterpart for rule-out
+tests; its help page shows how to choose a threshold on one set of
+samples and apply it to another.
+
+# Searching for transferability directly
+
+With `fitness_mode = "loco"` every candidate is scored by predicting
+each training cohort from a model fitted to the other cohorts, so the
+search rewards panels that carry over to an unseen cohort. Two
+objectives are enough here, and NSGA-II suits two objectives.
+
+```{r loco}
+result_loco <- optimize_panel(
+    training, "status",
+    objectives = define_objectives(c("auc", "num_features")),
+    feature_pool = pool,
+    max_features = 6,
+    fitness_mode = "loco",
+    algorithm = "NSGA-II",
+    nsga_control = list(popSize = 16, maxiter = 6),
+    seed = 1
+)
+summarize_solutions(result_loco)
+```
+
+```{r loco-test}
+panel_loco <- fit_panel(result_loco)
+evaluate_panel(panel_loco, test, "status")$metrics
+```
+
+# A caution on selection bias {#selection-bias}
+
+The test cohort was set aside before the feature pool was chosen. The
+following experiment shows why. We simulate data in which the outcome is
+unrelated to every feature, by permuting the labels, and then do what is
+tempting in practice: choose the pool from all samples and report the
+cross-validated performance of the front.
+
+```{r noise}
+noise <- simulate_expression_data(p = 2000, n = 50, k = 3, seed = 99)
+set.seed(7)
+noise$y_list <- lapply(noise$y_list, sample)
+
+leaky_pool <- select_de_features(noise$x_list[1:2], noise$y_list[1:2],
+                                 n_features = 30)
+leaky <- optimize_panel(
+    noise$x_list[1:2], noise$y_list[1:2],
+    objectives = define_objectives(c("auc", "num_features")),
+    feature_pool = leaky_pool,
+    max_features = 6,
+    feature_transform = "none",
+    regularized = FALSE,
+    algorithm = "NSGA-II",
+    nsga_control = list(popSize = 24, maxiter = 10),
+    seed = 1
+)
+range(summarize_solutions(leaky)$auc)
+```
+
+Cross-validation reports AUCs far above 0.5 although there is nothing to
+find. The folds are not at fault. The pool was chosen with the labels of
+the left-out samples, so those samples are no longer independent of the
+model. The third cohort, which took no part, gives the true answer.
+
+```{r noise-test}
+on_noise <- evaluate_pareto_solutions(
+    leaky, noise$x_list[[3]], noise$y_list[[3]],
+    objectives = define_objectives("auc"), verbose = FALSE
+)
+round(range(on_noise$auc), 2)
+```
+
+The same reasoning applies to the search: the front's metrics come from
+many candidates scored on the same folds. In practice:
+
+* decide on the test samples, ideally a whole cohort, before looking at
+  the outcome;
+* run `select_*_features()` and `optimize_panel()` on the remaining
+  samples only, and when `optimize_panel()` itself holds samples back
+  with `train_ratio`, give it the selector as a function;
+* treat the metrics stored on the front as a means of comparing panels;
+* report `evaluate_panel()` on the test samples, once.
+
+# Session information
+
+```{r session}
+sessionInfo()
+```

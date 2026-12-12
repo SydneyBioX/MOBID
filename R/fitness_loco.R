@@ -5,6 +5,7 @@
 #' orchestration function readable.
 #'
 #' @name fitness_loco
+#' @noRd
 NULL
 
 #' Create Leave-One-Cohort-Out Fitness Function
@@ -73,7 +74,7 @@ NULL
       .prepare_glm_design_terms(
         cohort_train = cohort[train_idx],
         cohort_new = cohort[test_idx],
-        predict_cohort = "reference"
+        predict_cohort = "average"
       )
     })
   } else {
@@ -129,7 +130,7 @@ NULL
               x_new = x_te,
               cohort_train = coh_tr,
               cohort_new = cohort[test_idx],
-              predict_cohort = "reference",
+              predict_cohort = "average",
               design_terms = fold_glm_design_terms[[lv]]
             )
           }

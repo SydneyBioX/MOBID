@@ -45,9 +45,15 @@ NULL
     if (is.null(dim(fit))) fit <- matrix(fit, nrow = 1L)
     if (is.null(dim(pop))) pop <- matrix(pop, nrow = 1L)
     fr <- as.integer(object@front)
+    # An infeasible candidate, or one refused because the evaluation budget
+    # was spent, carries the penalty on every objective. That is a device
+    # for the engine and not a value of the metric, so it is recorded as
+    # missing.
+    penalised <- rowSums(fit == .FITNESS_PENALTY, na.rm = TRUE) == ncol(fit)
     for (j in seq_along(objective_directions)) {
       if (objective_directions[j] == "maximize") fit[, j] <- -fit[, j]
     }
+    fit[penalised, ] <- NA_real_
     colnames(fit) <- objective_names
     buffer$gens[[length(buffer$gens) + 1L]] <- list(
       iter = as.integer(iter),
@@ -69,7 +75,8 @@ NULL
 #' @param select_base_features Function mapping a decision vector to the
 #'   selected base features (the same selection logic the optimizer used).
 #' @return A data frame with one row per individual per generation, or an empty
-#'   list when no history was captured.
+#'   list when no history was captured. The objectives of an infeasible
+#'   individual are `NA` and its `is_pareto` is `FALSE`.
 #' @noRd
 .materialize_history <- function(buffer, select_base_features) {
   if (!length(buffer$gens)) {
@@ -82,7 +89,9 @@ NULL
       generation = g$iter,
       individual = seq_len(n_ind),
       rank = g$front,
-      is_pareto = g$front == 1L,
+      # When no candidate of a generation is feasible the engine ranks
+      # them all first; none of them is on a front.
+      is_pareto = g$front == 1L & !is.na(g$fit[, 1L]),
       g$fit,
       n_features = lengths(bf),
       check.names = FALSE,

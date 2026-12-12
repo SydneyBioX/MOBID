@@ -26,13 +26,19 @@ Add a custom transformation strategy to the registry for use with
 \examples{
 # Register a custom centering transform
 register_feature_transform(
-  "center",
-  function(x) scale(x, center = TRUE, scale = FALSE),
-  "Center each feature (subtract column means)"
+    "center",
+    function(x) scale(x, center = TRUE, scale = FALSE),
+    "Center each feature (subtract column means)",
+    overwrite = TRUE
 )
 
-# List all registered transforms
-feature_transform_registry()
+# Names of the registered transforms
+names(feature_transform_registry())
+
+centred <- feature_transform_registry()$center$fun(
+    matrix(1:6, 3, 2, dimnames = list(NULL, c("a", "b")))
+)
+colMeans(centred)
 
 }
 \seealso{

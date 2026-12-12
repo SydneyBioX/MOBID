@@ -3,7 +3,8 @@
 #' Maps continuous NSGA decision vectors onto discrete base-feature panels.
 #' The adaptive strategy finds a natural breakpoint (largest gap) in the
 #' sorted weights so panel sizes can vary across the Pareto front; the fixed
-#' strategy thresholds weights directly.
+#' strategy thresholds weights directly. Panels are returned in feature-pool
+#' order, whatever the order of the weights.
 #'
 #' @name panel_selection
 #' @noRd
@@ -19,14 +20,17 @@ NULL
     sorted_weights <- decision_vec[ord]
 
     if (n_pool > max_features) {
+      # drops[k] is the fall in weight between ranks k and k + 1, so cutting
+      # at the largest drop keeps exactly the k features above it.
       top_n <- min(max_features + 5L, n_pool)
-      weight_diffs <- -diff(sorted_weights[seq_len(top_n)])
-      search_range <- seq(min_features_required, top_n - 1L)
-      if (length(search_range) > 0L) {
-        gap_idx <- which.max(weight_diffs[search_range])
-        natural_cutoff <- min_features_required + gap_idx
+      drops <- -diff(sorted_weights[seq_len(top_n)])
+      cut_lo <- min_features_required
+      cut_hi <- top_n - 1L
+      natural_cutoff <- if (cut_lo <= cut_hi) {
+        candidates <- seq.int(cut_lo, cut_hi)
+        candidates[which.max(drops[candidates])]
       } else {
-        natural_cutoff <- min_features_required
+        cut_lo
       }
       n_selected <- min(natural_cutoff, max_features)
       n_selected <- max(n_selected, min_features_required)
@@ -54,7 +58,9 @@ NULL
     }
   }
 
-  selected_idx[order(decision_vec[selected_idx], decreasing = TRUE)]
+  # Return the panel in pool order: a panel is a set, so two weight vectors
+  # that select the same features must give the same model and cache key.
+  sort(selected_idx)
 }
 
 .make_panel_selector <- function(feature_pool, max_features,

@@ -21,11 +21,13 @@ NULL
 #' @param x Validation feature matrix, `data.frame`, `SummarizedExperiment`, or a
 #'   list of such objects for multi-cohort evaluation.
 #' @param y Validation binary response factor (or list of factors when `x` is a
-#'   list).
+#'   list). For `SummarizedExperiment` inputs, `y` may instead name a column
+#'   of `colData(x)`.
 #' @param objectives Optional override for objectives. Defaults to sensitivity,
 #'   specificity, and auc.
 #' @param cohort Optional factor identifying cohort membership for each sample
-#'   when `x` represents a single cohort. Ignored when `x` is provided as a list.
+#'   when `x` represents a single cohort, or the name of a `colData(x)` column
+#'   for a `SummarizedExperiment`. Ignored when `x` is provided as a list.
 #' @param assay For `SummarizedExperiment` inputs, assay name or index to use.
 #' @param scoring_fn Optional custom scoring function. If `NULL`, uses the
 #'   default row-mean aggregation. Must have signature
@@ -34,10 +36,11 @@ NULL
 #'   before evaluation. Defaults to the transform stored in the fitted panel,
 #'   keeping training and validation pipelines aligned. Must be a registered
 #'   transform name (see [`feature_transform_registry()`]). Built-in options
-#'   include `"pairwise_ratios"`, `"pairwise_log_ratios"`, `"reference_norm"`,
-#'   and `"none"`.
-#' @param cutoff_prob Classification probability threshold used for confusion
-#'   matrix summaries and highlight point on the ROC curve. Defaults to `0.5`.
+#'   are `"pairwise_ratios"`, `"pairwise_log_ratios"` and `"none"`.
+#' @param cutoff_prob Classification probability threshold used for the
+#'   threshold metrics, the confusion matrix and the highlighted point on the
+#'   ROC curve. The default, `NULL`, uses the calibrated threshold when
+#'   `panel` comes from [calibrate_panel()] and `0.5` otherwise.
 #' @param positive Label treated as the positive class when computing confusion
 #'   matrices. Defaults to the positive class stored during training (typically
 #'   `"Yes"`). Specify explicitly to override.
@@ -46,6 +49,22 @@ NULL
 #'   (2x2 matrix of counts), and `roc` (list containing a `curve` data.frame,
 #'   `highlight` point, optional `plot`, and `evalm` helper data).
 #' @export
+#' @examples
+#' sim <- simulate_expression_data(p = 30, n = 40, k = 3, seed = 1)
+#'
+#' # Search and fit on two cohorts, keep the third as an external test set
+#' opt <- optimize_panel(
+#'     sim$x_list[1:2], sim$y_list[1:2],
+#'     objectives = define_objectives(c("auc", "num_features")),
+#'     max_features = 4, feature_transform = "none", regularized = FALSE,
+#'     algorithm = "NSGA-II", nsga_control = list(popSize = 12, maxiter = 3),
+#'     seed = 1
+#' )
+#' panel <- fit_panel(opt, solution_id = 1)
+#'
+#' evaluation <- evaluate_panel(panel, sim$x_list[[3]], sim$y_list[[3]])
+#' evaluation$metrics
+#' evaluation$confusion
 evaluate_panel <- function(panel, x, y,
                            objectives = define_objectives(
                              metrics = c("sensitivity", "specificity", "auc")
@@ -54,10 +73,11 @@ evaluate_panel <- function(panel, x, y,
                            assay = NULL,
                            scoring_fn = NULL,
                            feature_transform = NULL,
-                           cutoff_prob = 0.5,
+                           cutoff_prob = NULL,
                            positive = NULL) {
   stopifnot(inherits(panel, "BiomarkerPanelResult"))
 
+  cutoff_prob <- .default_cutoff(panel, cutoff_prob)
   .validate_probability(cutoff_prob, "cutoff_prob", bounds = "open")
 
   # Use stored positive class from training if not explicitly specified
@@ -92,6 +112,8 @@ evaluate_panel <- function(panel, x, y,
   }
 
   # Prepare validation data - get RAW features (no transform yet)
+  y <- .resolve_coldata(x, y)
+  cohort <- .resolve_coldata(x, cohort, arg = "cohort")
   if (.is_cohort_list(x)) {
     if (!is.null(cohort)) {
       warning("`cohort` argument is ignored when `x` is supplied as a list of cohorts.",
@@ -200,14 +222,21 @@ evaluate_panel <- function(panel, x, y,
          call. = FALSE)
   }
 
+  if (anyNA(scores)) {
+    stop("Predicted scores contain missing values; check `x` for missing ",
+         "data in the panel features.", call. = FALSE)
+  }
+
+  # Threshold metrics are reported at the requested cutoff. As during the
+  # search, `selected` holds the base features, so that panel size counts
+  # the features to measure rather than the model terms built from them.
   objective_values <- vapply(objectives, function(obj) {
-    obj$fun(
-      truth,
-      scores,
-      selected = selected,
-      cohort = cohort_vec,
-      x = x_selected
-    )
+    args <- list(truth, scores, selected = base_features, cohort = cohort_vec,
+                 x = x_selected)
+    if (any(c("...", "cutoff_prob") %in% names(formals(obj$fun)))) {
+      args$cutoff_prob <- cutoff_prob
+    }
+    do.call(obj$fun, args)
   }, numeric(1))
 
   sensitivity_point <- metric_sensitivity(

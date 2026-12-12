@@ -3,7 +3,32 @@
 \docType{class}
 \name{TransferablePanelResult-class}
 \alias{TransferablePanelResult-class}
+\alias{TransferablePanelResult}
 \title{Transferable Biomarker Panel Result Class}
+\usage{
+TransferablePanelResult(
+  panel = BiomarkerPanelResult(),
+  np_threshold = numeric(),
+  np_alpha = numeric(),
+  np_delta = numeric(),
+  per_cohort_metrics = data.frame(),
+  weighted_variance = list(),
+  partition_info = list()
+)
+}
+\arguments{
+\item{panel}{A \linkS4class{BiomarkerPanelResult} object to extend.}
+
+\item{np_threshold, np_alpha, np_delta}{Values for the slots of the same
+name.}
+
+\item{per_cohort_metrics, weighted_variance, partition_info}{Values for the
+slots of the same name.}
+}
+\value{
+\code{TransferablePanelResult()} returns a \code{TransferablePanelResult}
+object.
+}
 \description{
 Extends \code{BiomarkerPanelResult} with additional slots for train/validation/held-out
 split strategy and Neyman-Pearson threshold selection for cross-cohort
@@ -21,8 +46,52 @@ generalizability.
 \item{\code{per_cohort_metrics}}{Data frame with per-cohort performance metrics.}
 
 \item{\code{weighted_variance}}{List containing sensitivity and specificity variance
-(inverse sample-size weighted across cohorts).}
+(sample-size weighted across cohorts).}
 
 \item{\code{partition_info}}{List containing partition sizes and ratios.}
 }}
 
+\section{Creating objects}{
+
+Objects of this class are returned by \code{\link[=calibrate_panel]{calibrate_panel()}} and
+\code{\link[=fit_np_panel]{fit_np_panel()}}. \code{TransferablePanelResult()} is the constructor those
+functions use: it extends a fitted panel with the calibration results and
+checks the validity of the result.
+}
+
+\section{Accessors}{
+
+All accessors of \linkS4class{BiomarkerPanelResult}, and
+\itemize{
+\item \code{\link[=np_threshold]{np_threshold()}}: the calibrated classification threshold.
+\item \code{\link[=per_cohort_metrics]{per_cohort_metrics()}}: sensitivity and specificity in each cohort.
+\item \code{\link[=weighted_variance]{weighted_variance()}}: their variance across cohorts.
+}
+}
+
+\section{Validity}{
+
+At most one threshold is stored, and \code{np_alpha} and \code{np_delta} lie
+strictly between 0 and 1 when set.
+}
+
+\examples{
+sim <- simulate_expression_data(p = 30, n = 120, k = 2, seed = 1)
+opt <- optimize_panel(
+    sim$x_list, sim$y_list,
+    objectives = define_objectives(c("auc", "num_features")),
+    max_features = 3, feature_transform = "none", regularized = FALSE,
+    algorithm = "NSGA-II", nsga_control = list(popSize = 12, maxiter = 3),
+    train_ratio = 0.6, seed = 1
+)
+panel <- fit_panel(opt, solution_id = 1)
+
+# Threshold chosen on the held-out 40\% of each cohort
+calibrated <- calibrate_panel(panel)
+calibrated
+np_threshold(calibrated)
+
+# The constructor extends a fitted panel with a threshold
+fixed <- TransferablePanelResult(panel, np_threshold = 0.4)
+np_threshold(fixed)
+}

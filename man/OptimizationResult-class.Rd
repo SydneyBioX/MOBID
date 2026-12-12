@@ -3,7 +3,31 @@
 \docType{class}
 \name{OptimizationResult-class}
 \alias{OptimizationResult-class}
+\alias{OptimizationResult}
 \title{Optimization Result Class}
+\usage{
+OptimizationResult(
+  solutions = data.frame(),
+  feature_pool = character(),
+  control = list(),
+  training_signature = list(),
+  aggregated_x = NULL,
+  aggregated_y = NULL,
+  aggregated_cohort = NULL,
+  history = list(),
+  archive = data.frame()
+)
+}
+\arguments{
+\item{solutions, feature_pool, control, training_signature}{Values for the
+slots of the same name.}
+
+\item{aggregated_x, aggregated_y, aggregated_cohort, history, archive}{Values
+for the slots of the same name.}
+}
+\value{
+\code{OptimizationResult()} returns an \code{OptimizationResult} object.
+}
 \description{
 Stores multi-objective optimization results from NSGA-II/III including the
 Pareto-optimal solutions, feature pool, and training data. This class is
@@ -36,5 +60,66 @@ features. The feature transform is applied on-the-fly during \code{\link[=fit_pa
 \code{record_history = FALSE} (default); otherwise a data frame with columns
 \code{generation}, \code{individual}, \code{rank}, \code{is_pareto}, and one column per
 objective (in user-facing direction). See \code{\link[=nsga_history]{nsga_history()}}.}
+
+\item{\code{archive}}{Data frame with one row per distinct panel the search
+fitted and scored, whether or not it is on the front. See
+\code{\link[=evaluated_panels]{evaluated_panels()}}.}
 }}
 
+\section{Creating objects}{
+
+Objects of this class are returned by \code{\link[=optimize_panel]{optimize_panel()}}, which is how
+they are normally obtained. \code{OptimizationResult()} is the constructor that
+function uses: it takes one argument per slot and checks the validity of
+the result. Slots should be read through the accessors below rather than
+with \code{@}.
+}
+
+\section{Accessors}{
+
+\itemize{
+\item \code{\link[=solutions]{solutions()}}, \code{\link[=n_solutions]{n_solutions()}} and \code{\link[=summarize_solutions]{summarize_solutions()}}: the Pareto
+front.
+\item \code{\link[=evaluated_panels]{evaluated_panels()}}: every panel the search scored.
+\item \code{\link[=get_solution_features]{get_solution_features()}} and \code{\link[=get_solution_base_features]{get_solution_base_features()}}: the
+features of one solution.
+\item \code{\link[=training_data]{training_data()}}, \code{\link[=heldout_data]{heldout_data()}}, \code{\link[=feature_pool]{feature_pool()}} and
+\code{\link[=control_parameters]{control_parameters()}}: the data and settings of the search.
+\item \code{\link[=nsga_history]{nsga_history()}}, \code{\link[=hypervolume]{hypervolume()}} and \code{\link[=hypervolume_history]{hypervolume_history()}}: search
+diagnostics.
+}
+}
+
+\section{Validity}{
+
+The feature pool has no missing values, a non-empty front has unique
+\code{solution_id} values and a \code{features} column, a non-empty archive has
+\code{evaluation}, \code{base_features}, \code{n_features}, \code{feasible} and \code{solution_id}
+columns, and the stored training matrix and response describe the same
+number of samples.
+}
+
+\examples{
+sim <- simulate_expression_data(p = 30, n = 40, k = 2, seed = 1)
+opt <- optimize_panel(
+    sim$x_list, sim$y_list,
+    objectives = define_objectives(c("auc", "num_features")),
+    max_features = 4, feature_transform = "none", regularized = FALSE,
+    algorithm = "NSGA-II", nsga_control = list(popSize = 12, maxiter = 3),
+    seed = 1
+)
+opt
+n_solutions(opt)
+summarize_solutions(opt)
+
+# The constructor assembles a result from its parts and validates it
+rebuilt <- OptimizationResult(
+    solutions = solutions(opt),
+    feature_pool = feature_pool(opt),
+    control = control_parameters(opt)
+)
+n_solutions(rebuilt)
+}
+\seealso{
+\code{\link[=fit_panel]{fit_panel()}} to fit one of the solutions.
+}

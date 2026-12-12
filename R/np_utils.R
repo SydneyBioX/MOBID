@@ -16,8 +16,8 @@ NULL
 .check_nproc_available <- function() {
   if (!requireNamespace("nproc", quietly = TRUE)) {
     stop(
-      "Package 'nproc' is required for Neyman-Pearson fitting but not installed.\n",
-      "Install it via: install.packages('nproc')",
+      "Package 'nproc' is required for Neyman-Pearson fitting. Install it ",
+      "with BiocManager::install('nproc').",
       call. = FALSE
     )
   }

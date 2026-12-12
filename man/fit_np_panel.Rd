@@ -25,8 +25,8 @@ fit_np_panel(
 \item{optimization_result}{An \code{OptimizationResult} from \code{\link[=optimize_panel]{optimize_panel()}}.}
 
 \item{solution_id}{Integer specifying which Pareto solution to use. If
-\code{NULL} (default), automatically selects the solution with the best
-value on the first objective.}
+\code{NULL} (default), the most balanced solution of the front is used, as
+in \code{\link[=fit_panel]{fit_panel()}}.}
 
 \item{features}{Character vector of features to use. If provided, overrides
 the features from \code{solution_id}. Must be a subset of the feature pool.}
@@ -54,7 +54,8 @@ The error rate is guaranteed to be at most alpha with probability 1-delta.}
 
 \item{method}{NP classification method passed to \code{\link[nproc:npc]{nproc::npc()}}. One of:
 "penlog" (penalized logistic, default), "logistic", "svm", "lda", "slda",
-"nb", "nnb", "ada", "tree", "randomforest".}
+"nb", "nnb", "ada", "tree", "randomforest". A panel with a single model
+term cannot be penalised and is fitted with "logistic" instead.}
 
 \item{split}{Number of random train/test splits for threshold estimation (default 1).}
 
@@ -77,25 +78,21 @@ The NP paradigm controls one type of error (FPR or FNR) at level alpha with
 probability at least 1-delta, while minimizing the other error type.
 }
 \examples{
-\dontrun{
-# Run optimization targeting the high-sensitivity region
-opt <- optimize_panel(
-  x, y,
-  objectives = define_objectives(
-    metrics = c("pauc", "num_features"),
-    params = list(pauc = list(sens_floor = 0.90))
-  ),
-  constraints = list(min_metric_constraint("sensitivity", 0.90))
-)
+if (requireNamespace("nproc", quietly = TRUE)) {
+    sim <- simulate_expression_data(p = 30, n = 100, k = 2, seed = 1)
+    opt <- optimize_panel(
+        sim$x_list, sim$y_list,
+        objectives = define_objectives(c("auc", "num_features")),
+        max_features = 3, feature_transform = "none", regularized = FALSE,
+        algorithm = "NSGA-II", nsga_control = list(popSize = 12, maxiter = 3),
+        seed = 1
+    )
 
-# Fit NP classifier for rule-out test (control FNR to achieve high sensitivity)
-panel <- fit_np_panel(opt, minimize_FPR = FALSE, alpha = 0.05)
-
-# This guarantees sensitivity >= 95\% with high probability
-per_cohort_metrics(panel)
-
-# Evaluate on held-out data
-evaluate_panel(panel, x_test, y_test)
+    # Rule-out test: bound the false negative rate at 20\%
+    np_panel <- fit_np_panel(opt, solution_id = 1, minimize_FPR = FALSE,
+                             alpha = 0.2, delta = 0.1)
+    np_threshold(np_panel)
+    per_cohort_metrics(np_panel)
 }
 }
 \seealso{

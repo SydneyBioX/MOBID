@@ -248,6 +248,47 @@ std::vector<double> rank_vector(const std::vector<double>& vals) {
   return ranks;
 }
 
+// Log of the one-sided combined p-value of one feature for the alternative
+// "sign * z is large in the cohorts": sign = +1 tests for higher values in
+// cases, sign = -1 for lower values.
+static double log_p_one_sided(const std::vector<double>& z, double sign,
+                              const std::string& method) {
+  int n_z = z.size();
+  if (method == "Stouffer") {
+    double sum_z = 0.0;
+    for (int k = 0; k < n_z; k++) sum_z += sign * z[k];
+    // upper tail, log scale
+    return R::pnorm(sum_z / std::sqrt((double)n_z), 0.0, 1.0, 0, 1);
+  }
+  if (method == "OSP") {
+    // Pearson's statistic: small when every lower-tail p-value is close to 1,
+    // that is, when the feature is high in every cohort.
+    double sum_log_p = 0.0;
+    for (int k = 0; k < n_z; k++) {
+      sum_log_p += R::pnorm(sign * z[k], 0.0, 1.0, 1, 1);
+    }
+    return R::pchisq(-2.0 * sum_log_p, 2.0 * n_z, 1, 1);
+  }
+  if (method == "Fisher") {
+    double sum_log_p = 0.0;
+    for (int k = 0; k < n_z; k++) {
+      sum_log_p += R::pnorm(sign * z[k], 0.0, 1.0, 0, 1);
+    }
+    return R::pchisq(-2.0 * sum_log_p, 2.0 * n_z, 0, 1);
+  }
+  if (method == "maxP") {
+    // Wilkinson's maximum-p rule: evidence is required in every cohort, so
+    // the weakest cohort (smallest z) decides. Under the null the largest of
+    // n independent p-values has distribution p^n.
+    double min_z = sign * z[0];
+    for (int k = 1; k < n_z; k++) {
+      if (sign * z[k] < min_z) min_z = sign * z[k];
+    }
+    return n_z * R::pnorm(min_z, 0.0, 1.0, 0, 1);
+  }
+  return NA_REAL;
+}
+
 //' @title Aggregate DE p-values across cohorts (C++)
 //' @param t_matrix Matrix of t-statistics (genes x cohorts)
 //' @param method Combination method: "Stouffer", "Fisher", "OSP", or "maxP"
@@ -296,11 +337,17 @@ NumericVector aggregate_de_pvalues_cpp(NumericMatrix t_matrix, std::string metho
     }
   }
 
-  // Step 2: Combine p-values row by row
-  NumericVector combined_p(n_genes);
+  // Step 2: combine row by row. Each rule is a one-sided test, so it is
+  // applied once for "higher in cases" (z) and once for "lower in cases"
+  // (-z), and the two-sided result is twice the smaller of the two. Everything
+  // is kept on the log scale and each tail is computed directly, never as
+  // 1 - p, so that strongly down-regulated features are neither tied nor
+  // ranked by a different rule from strongly up-regulated ones.
+  NumericVector log_two_sided(n_genes);
+  NumericVector two_sided(n_genes);
+  const double log_two = std::log(2.0);
 
   for (int i = 0; i < n_genes; i++) {
-    // Collect valid z-scores for this row
     std::vector<double> valid_z;
     for (int j = 0; j < n_cohorts; j++) {
       double z = z_scores(i, j);
@@ -310,58 +357,31 @@ NumericVector aggregate_de_pvalues_cpp(NumericMatrix t_matrix, std::string metho
     }
 
     if (valid_z.empty()) {
-      combined_p[i] = NA_REAL;
+      log_two_sided[i] = NA_REAL;
+      two_sided[i] = NA_REAL;
       continue;
     }
 
-    double p;
-    int n_z = valid_z.size();
-
-    if (method == "Stouffer") {
-      double sum_z = 0.0;
-      for (int k = 0; k < n_z; k++) sum_z += valid_z[k];
-      p = R::pnorm(sum_z, 0.0, std::sqrt((double)n_z), 0, 0);  // lower.tail = FALSE
-    } else if (method == "OSP") {
-      double sum_log_p = 0.0;
-      for (int k = 0; k < n_z; k++) {
-        double p_val = R::pnorm(valid_z[k], 0.0, 1.0, 1, 0);  // lower.tail = TRUE
-        sum_log_p += std::log(p_val);
-      }
-      p = R::pchisq(-2.0 * sum_log_p, 2.0 * n_z, 1, 0);  // lower.tail = TRUE
-    } else if (method == "Fisher") {
-      double sum_log_p = 0.0;
-      for (int k = 0; k < n_z; k++) {
-        double p_val = R::pnorm(valid_z[k], 0.0, 1.0, 0, 0);  // lower.tail = FALSE
-        sum_log_p += std::log(p_val);
-      }
-      p = R::pchisq(-2.0 * sum_log_p, 2.0 * n_z, 0, 0);  // lower.tail = FALSE
-    } else if (method == "maxP") {
-      double max_z = valid_z[0];
-      for (int k = 1; k < n_z; k++) {
-        if (valid_z[k] > max_z) max_z = valid_z[k];
-      }
-      p = R::pnorm(max_z, 0.0, 1.0, 0, 0);  // lower.tail = FALSE
-    } else {
-      p = NA_REAL;
+    double log_up = log_p_one_sided(valid_z, 1.0, method);
+    double log_down = log_p_one_sided(valid_z, -1.0, method);
+    if (ISNAN(log_up) || ISNAN(log_down)) {
+      log_two_sided[i] = NA_REAL;
+      two_sided[i] = NA_REAL;
+      continue;
     }
 
-    // Clamp to minimum double value
+    double log_p = log_two + std::min(log_up, log_down);
+    if (log_p > 0.0) {
+      log_p = 0.0;
+    }
+    log_two_sided[i] = log_p;
+
+    // Clamp to the smallest positive double
+    double p = std::exp(log_p);
     if (p < 2.225074e-308) {
       p = 2.225074e-308;
     }
-
-    combined_p[i] = p;
-  }
-
-  // Step 3: Convert to two-sided p-values
-  NumericVector two_sided(n_genes);
-  for (int i = 0; i < n_genes; i++) {
-    if (R_IsNA(combined_p[i])) {
-      two_sided[i] = NA_REAL;
-    } else {
-      double combined_z = R::qnorm(combined_p[i], 0.0, 1.0, 0, 0);
-      two_sided[i] = 2.0 * R::pnorm(-std::abs(combined_z), 0.0, 1.0, 1, 0);
-    }
+    two_sided[i] = p;
   }
 
   // Filter out NA values and sort
@@ -370,11 +390,11 @@ NumericVector aggregate_de_pvalues_cpp(NumericMatrix t_matrix, std::string metho
 
   for (int i = 0; i < n_genes; i++) {
     if (!R_IsNA(two_sided[i])) {
-      valid_results.push_back(std::make_pair(two_sided[i], i));
+      valid_results.push_back(std::make_pair(log_two_sided[i], i));
     }
   }
 
-  // Sort by p-value ascending
+  // Sort by log p-value ascending (ties keep the input order)
   std::sort(valid_results.begin(), valid_results.end());
 
   // Create output vector with names
@@ -383,7 +403,7 @@ NumericVector aggregate_de_pvalues_cpp(NumericMatrix t_matrix, std::string metho
   CharacterVector result_names(n_valid);
 
   for (int i = 0; i < n_valid; i++) {
-    result[i] = valid_results[i].first;
+    result[i] = two_sided[valid_results[i].second];
     if (row_names.size() > 0) {
       result_names[i] = row_names[valid_results[i].second];
     }

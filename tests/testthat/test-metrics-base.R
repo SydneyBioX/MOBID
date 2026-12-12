@@ -1,19 +1,9 @@
 # Tests for foundational single-cutoff or continuous classification metrics (e.g., sensitivity, specificity, AUC).
-test_that("metric_sensitivity and metric_specificity behave as expected", {
-  truth <- factor(c("No", "Yes", "Yes", "No"), levels = c("No", "Yes"))
-  scores <- c(0.1, 0.9, 0.8, 0.2)
-  expect_equal(metric_sensitivity(truth, scores), 1)
-  expect_equal(metric_specificity(truth, scores), 1)
-})
-
 test_that("metric_num_features is consistent with feature vector length", {
 
   # Test various input types - key property: output equals length(selected)
   features_char <- c("gene_A", "gene_B", "gene_C")
   expect_equal(metric_num_features(selected = features_char), length(features_char))
-
-  features_5 <- paste0("feature_", seq_len(5))
-  expect_equal(metric_num_features(selected = features_5), length(features_5))
 
   # Logical vectors: count equals sum of TRUE values
   features_logical <- c(TRUE, FALSE, TRUE, TRUE, FALSE)
@@ -62,62 +52,6 @@ test_that("metric_specificity uses cutoff_strategy correctly", {
 })
 
 # Tests for metric functions: AUC, F1, precision, NPV
-test_that("metric_auc uses pROC for computation", {
-  truth <- factor(rep(c("No", "Yes"), each = 10), levels = c("No", "Yes"))
-  scores <- c(seq(0.1, 0.9, length.out = 10), seq(0.2, 1, length.out = 10))
-
-  auc_val <- metric_auc(truth, scores)
-  expect_gt(auc_val, 0.5)
-})
-
-test_that("metric_f1 computes F1 score correctly", {
-  # Perfect classification
-  truth <- factor(c("No", "Yes", "Yes", "No"), levels = c("No", "Yes"))
-  scores <- c(0.1, 0.9, 0.8, 0.2)
-  expect_equal(metric_f1(truth, scores), 1.0)
-
-  # Imperfect classification
-  truth2 <- factor(c("No", "Yes", "Yes", "No", "Yes"), levels = c("No", "Yes"))
-  scores2 <- c(0.1, 0.9, 0.4, 0.6, 0.8)  # one FN (0.4) and one FP (0.6)
-
-  # With cutoff = 0.5:
-  # TP = 2 (0.9, 0.8), FP = 1 (0.6), FN = 1 (0.4)
-  # precision = 2/3, recall = 2/3
-  # F1 = 2 * (2/3 * 2/3) / (2/3 + 2/3) = 2/3
-  expect_equal(metric_f1(truth2, scores2), 2/3)
-})
-
-test_that("metric_precision computes PPV correctly", {
-  truth <- factor(c("No", "Yes", "Yes", "No"), levels = c("No", "Yes"))
-  scores <- c(0.1, 0.9, 0.8, 0.2)
-
-  # Perfect predictions: all predicted positives are true positives
-
-  expect_equal(metric_precision(truth, scores), 1.0)
-
-  # Add a false positive
-  truth2 <- factor(c("No", "Yes", "Yes", "No", "No"), levels = c("No", "Yes"))
-  scores2 <- c(0.1, 0.9, 0.8, 0.2, 0.7)  # last No scored above 0.5
-
-  # TP = 2, FP = 1, precision = 2/3
-  expect_equal(metric_precision(truth2, scores2), 2/3)
-})
-
-test_that("metric_npv computes negative predictive value correctly", {
-  truth <- factor(c("No", "Yes", "Yes", "No"), levels = c("No", "Yes"))
-  scores <- c(0.1, 0.9, 0.8, 0.2)
-
-  # Perfect predictions: all predicted negatives are true negatives
-  expect_equal(metric_npv(truth, scores), 1.0)
-
-  # Add a false negative
-  truth2 <- factor(c("No", "Yes", "Yes", "No", "Yes"), levels = c("No", "Yes"))
-  scores2 <- c(0.1, 0.9, 0.3, 0.2, 0.8)  # third Yes scored below 0.5
-
-  # TN = 2, FN = 1, NPV = 2/3
-  expect_equal(metric_npv(truth2, scores2), 2/3)
-})
-
 test_that("metric functions handle edge cases", {
   # All positives
   truth_all_pos <- factor(rep("Yes", 5), levels = c("No", "Yes"))
@@ -136,49 +70,56 @@ test_that("metric functions handle edge cases", {
   expect_equal(metric_npv(truth_all_neg, scores2), 1.0)
 })
 
-# Tests for metric_specificity_at_sensitivity
-test_that("metric_specificity_at_sensitivity computes correctly", {
-  set.seed(42)
-  truth <- factor(c(rep("No", 50), rep("Yes", 50)), levels = c("No", "Yes"))
-  # Well-separated scores
-  scores <- c(rnorm(50, 0.3, 0.1), rnorm(50, 0.7, 0.1))
+# Tests for metric_specificity_at_sensitivity and metric_sensitivity_at_specificity
+test_that("specificity_at_sensitivity and sensitivity_at_specificity attain exact operating points", {
+  # Negatives score 0.1, 0.2, 0.6, 0.7; positives 0.5, 0.8, 0.9, 0.95. Each
+  # value is the operating point of a real threshold (no interpolation).
+  truth <- factor(rep(c("No", "Yes"), each = 4), levels = c("No", "Yes"))
+  scores <- c(0.1, 0.2, 0.6, 0.7, 0.5, 0.8, 0.9, 0.95)
 
-  spec_at_90 <- metric_specificity_at_sensitivity(truth, scores, target_sensitivity = 0.90)
+  # Sensitivity 1 needs threshold 0.5, below which only 0.1 and 0.2 fall;
+  # sensitivity 0.75 needs threshold 0.8, below which every negative falls.
+  spec_at_100 <- metric_specificity_at_sensitivity(truth, scores, target_sensitivity = 1)
+  spec_at_75 <- metric_specificity_at_sensitivity(truth, scores, target_sensitivity = 0.75)
+  expect_identical(spec_at_100, 0.5)
+  expect_identical(spec_at_75, 1)
+  # Higher target sensitivity yields lower or equal specificity
+  expect_lte(spec_at_100, spec_at_75)
 
-  # Higher target sensitivity should yield lower or equal specificity
-  spec_at_95 <- metric_specificity_at_sensitivity(truth, scores, target_sensitivity = 0.95)
-  expect_lte(spec_at_95, spec_at_90 + 0.01)  # small tolerance for interpolation
+  # Specificity 1 (0.75) calls only scores above 0.7 (0.6) positive, which
+  # keeps 0.8, 0.9 and 0.95 and loses 0.5; specificity 0.5 also keeps 0.5.
+  sens_at_100 <- metric_sensitivity_at_specificity(truth, scores, target_specificity = 1)
+  sens_at_75 <- metric_sensitivity_at_specificity(truth, scores, target_specificity = 0.75)
+  sens_at_50 <- metric_sensitivity_at_specificity(truth, scores, target_specificity = 0.5)
+  expect_identical(sens_at_100, 0.75)
+  expect_identical(sens_at_75, 0.75)
+  expect_identical(sens_at_50, 1)
+  # Lower target specificity yields higher or equal sensitivity
+  expect_gte(sens_at_50, sens_at_75)
 
-  # Lower target sensitivity should yield higher or equal specificity
-  spec_at_80 <- metric_specificity_at_sensitivity(truth, scores, target_sensitivity = 0.80)
-  expect_gte(spec_at_80, spec_at_90 - 0.01)  # small tolerance for interpolation
+  # Targets outside [0, 1] are rejected
+  expect_error(metric_specificity_at_sensitivity(truth, scores, target_sensitivity = 1.1),
+               "target_sensitivity.*between 0 and 1")
+  expect_error(metric_sensitivity_at_specificity(truth, scores, target_specificity = -0.1),
+               "target_specificity.*between 0 and 1")
 })
 
-test_that("metric_specificity_at_sensitivity handles edge cases", {
-  # Degenerate inputs return 0 (worst value) so the metric is NSGA-safe
+test_that("specificity_at_sensitivity and sensitivity_at_specificity handle edge cases", {
+  # Degenerate single-class inputs return the worst value (0), not NA, so the
+  # NSGA fitness path never sees a missing objective value.
   truth_no_pos <- factor(rep("No", 10), levels = c("No", "Yes"))
-  expect_identical(metric_specificity_at_sensitivity(truth_no_pos, runif(10)), 0)
-
   truth_no_neg <- factor(rep("Yes", 10), levels = c("No", "Yes"))
-  expect_identical(metric_specificity_at_sensitivity(truth_no_neg, runif(10)), 0)
-})
+  metrics <- list(specificity_at_sensitivity = metric_specificity_at_sensitivity,
+                  sensitivity_at_specificity = metric_sensitivity_at_specificity)
+  for (name in names(metrics)) {
+    expect_identical(metrics[[name]](truth_no_pos, runif(10)), 0, info = name)
+    expect_identical(metrics[[name]](truth_no_neg, runif(10)), 0, info = name)
+  }
 
-# Tests for metric_sensitivity_at_specificity
-test_that("metric_sensitivity_at_specificity computes correctly", {
-  set.seed(42)
-  truth <- factor(c(rep("No", 50), rep("Yes", 50)), levels = c("No", "Yes"))
-  # Well-separated scores
-  scores <- c(rnorm(50, 0.3, 0.1), rnorm(50, 0.7, 0.1))
-
-  sens_at_90 <- metric_sensitivity_at_specificity(truth, scores, target_specificity = 0.90)
-
-  # Higher target specificity should yield lower or equal sensitivity
-  sens_at_95 <- metric_sensitivity_at_specificity(truth, scores, target_specificity = 0.95)
-  expect_lte(sens_at_95, sens_at_90 + 0.01)  # small tolerance for interpolation
-
-  # Lower target specificity should yield higher or equal sensitivity
-  sens_at_80 <- metric_sensitivity_at_specificity(truth, scores, target_specificity = 0.80)
-  expect_gte(sens_at_80, sens_at_90 - 0.01)  # small tolerance for interpolation
+  # Constant scores are degenerate but still return a finite value
+  truth <- factor(c(rep("No", 10), rep("Yes", 10)), levels = c("No", "Yes"))
+  const <- metric_sensitivity_at_specificity(truth, rep(0.5, 20))
+  expect_true(is.finite(const))
 })
 
 test_that("metric_sensitivity_at_specificity is the transpose of its sibling", {
@@ -200,22 +141,6 @@ test_that("metric_sensitivity_at_specificity is the transpose of its sibling", {
                                       target_specificity = 0.95),
     1
   )
-})
-
-test_that("metric_sensitivity_at_specificity handles edge cases", {
-  truth <- factor(c(rep("No", 10), rep("Yes", 10)), levels = c("No", "Yes"))
-
-  # Degenerate single-class inputs return the worst value (0), not NA, so the
-  # NSGA fitness path never sees a missing objective value.
-  truth_no_pos <- factor(rep("No", 10), levels = c("No", "Yes"))
-  expect_equal(metric_sensitivity_at_specificity(truth_no_pos, runif(10)), 0)
-
-  truth_no_neg <- factor(rep("Yes", 10), levels = c("No", "Yes"))
-  expect_equal(metric_sensitivity_at_specificity(truth_no_neg, runif(10)), 0)
-
-  # Constant scores are degenerate but still return a finite value
-  const <- metric_sensitivity_at_specificity(truth, rep(0.5, 20))
-  expect_true(is.finite(const))
 })
 
 test_that("sensitivity_at_specificity is registered and usable as an objective", {

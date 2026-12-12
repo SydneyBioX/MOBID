@@ -39,6 +39,55 @@ NULL
   is.list(x) && !is.data.frame(x) && !inherits(x, "SummarizedExperiment")
 }
 
+#' Look Up a Sample Annotation in colData
+#'
+#' When `x` is a `SummarizedExperiment` and `value` is a single string naming
+#' a column of `colData(x)`, that column is returned. Anything else is
+#' returned unchanged, so callers can pass vectors as before. With a list of
+#' experiments a single column name is looked up in each of them.
+#'
+#' @param x Feature input: matrix-like, `SummarizedExperiment`, or a list.
+#' @param value A vector with one entry per sample, a column name, or a list
+#'   of these.
+#' @param arg Argument name used in error messages.
+#' @return `value`, with column names replaced by the columns they name.
+#' @noRd
+.resolve_coldata <- function(x, value, arg = "y") {
+  if (is.null(value)) {
+    return(NULL)
+  }
+  if (.is_cohort_list(x)) {
+    is_name <- is.character(value) && length(value) == 1L && !is.list(value)
+    all_se <- all(vapply(x, inherits, logical(1), "SummarizedExperiment"))
+    if (is_name && all_se) {
+      value <- rep(list(value), length(x))
+    }
+    if (is.list(value) && length(value) == length(x)) {
+      resolved <- lapply(seq_along(x), function(i) {
+        .resolve_coldata(x[[i]], value[[i]], arg = arg)
+      })
+      names(resolved) <- names(value) %||% names(x)
+      return(resolved)
+    }
+    return(value)
+  }
+  if (!inherits(x, "SummarizedExperiment") || !is.character(value) ||
+      length(value) != 1L) {
+    return(value)
+  }
+  columns <- colnames(SummarizedExperiment::colData(x))
+  if (value %in% columns) {
+    return(SummarizedExperiment::colData(x)[[value]])
+  }
+  if (ncol(x) == 1L) {
+    return(value)
+  }
+  stop("`", arg, "` = \"", value, "\" is not a column of colData(x). ",
+       "Available columns: ",
+       if (length(columns)) paste(columns, collapse = ", ") else "none",
+       ".", call. = FALSE)
+}
+
 #' Ensure a Feature Matrix Has Column Names
 #'
 #' Assigns generated `feature_0001`, `feature_0002`, ... column names when a
@@ -75,6 +124,8 @@ NULL
                                    feature_subset = NULL,
                                    feature_alignment = "intersection") {
 
+  y <- .resolve_coldata(x, y)
+
   # Handle list input (matrices, data.frames, or SummarizedExperiments)
   if (.is_cohort_list(x)) {
     if (!is.list(y)) {
@@ -109,13 +160,7 @@ NULL
         )
       }
       matrices <- lapply(matrices, function(mat) {
-        # Preserve reference_feature attribute through subsetting
-        ref_attr <- attr(mat, "reference_feature")
-        result <- mat[, feature_subset, drop = FALSE]
-        if (!is.null(ref_attr)) {
-          attr(result, "reference_feature") <- ref_attr
-        }
-        result
+        mat[, feature_subset, drop = FALSE]
       })
     }
 
@@ -175,10 +220,6 @@ NULL
     }
 
     combined_x <- do.call(rbind, matrices)
-    ref_attr <- attr(matrices[[1]], "reference_feature")
-    if (!is.null(ref_attr)) {
-      attr(combined_x, "reference_feature") <- ref_attr
-    }
 
     # Safe concatenation: all responses are now guaranteed to have identical levels
     truth <- factor(
@@ -215,12 +256,7 @@ NULL
           call. = FALSE
         )
       }
-      # Preserve reference_feature attribute through subsetting
-      ref_attr <- attr(x_mat, "reference_feature")
       x_mat <- x_mat[, feature_subset, drop = FALSE]
-      if (!is.null(ref_attr)) {
-        attr(x_mat, "reference_feature") <- ref_attr
-      }
     }
 
     x_mat <- .apply_feature_transform(list(x_mat), transform)[[1]]
@@ -252,15 +288,30 @@ NULL
   if (inherits(x, "SummarizedExperiment")) {
     assays <- SummarizedExperiment::assayNames(x)
     if (is.null(assay)) {
-      assay <- assays[1]
+      assay <- if (length(assays)) assays[1] else 1L
     }
-    return(t(SummarizedExperiment::assay(x, assay)))
+    # Samples in rows. as.matrix() realises sparse and delayed assays.
+    x <- t(as.matrix(SummarizedExperiment::assay(x, assay)))
   }
   if (is.data.frame(x)) {
     x <- as.matrix(x)
   }
+  if (inherits(x, "Matrix")) {
+    x <- as.matrix(x)
+  }
   if (!is.matrix(x)) {
     stop("`x` must be a matrix-like object.", call. = FALSE)
+  }
+  duplicated_names <- unique(colnames(x)[duplicated(colnames(x))])
+  if (length(duplicated_names)) {
+    stop(
+      "Feature names must be unique; duplicated: ",
+      paste(utils::head(duplicated_names, 5L), collapse = ", "),
+      if (length(duplicated_names) > 5L) ", ..." else "",
+      ". Aggregate duplicated features or rename them, e.g. with ",
+      "make.unique().",
+      call. = FALSE
+    )
   }
   na_before <- sum(is.na(x))
   mode(x) <- "numeric"
@@ -337,6 +388,7 @@ NULL
   align <- match.arg(align)
   feature_order <- match.arg(feature_order)
 
+  y_list <- .resolve_coldata(x_list, y_list, arg = "y_list")
   x_list <- .as_cohort_list(x_list)
   y_list <- .as_cohort_list(y_list)
 
@@ -414,6 +466,41 @@ NULL
     cohort_names = cohort_names,
     feature_names = ordered_features
   )
+}
+
+#' Require Both Classes in Every Cohort
+#'
+#' Selectors that estimate an effect within each cohort (a per-cohort limma
+#' fit or ridge regression) cannot use a cohort that lacks one of the classes.
+#' Stops with a message naming the first such cohort, instead of letting the
+#' modelling code fail with an error about contrasts or matrix dimensions.
+#'
+#' @param responses List of per-cohort responses, either `No`/`Yes` factors or
+#'   0/1 integers, as returned by `.prepare_selection_inputs()`.
+#' @param cohort_names Character vector of cohort names.
+#' @param caller Name of the exported function, for the message.
+#' @param min_per_class Smallest acceptable number of samples of each class.
+#' @return `TRUE`, invisibly.
+#' @noRd
+.require_classes_per_cohort <- function(responses, cohort_names, caller,
+                                        min_per_class = 1L) {
+  for (i in seq_along(responses)) {
+    y <- responses[[i]]
+    is_positive <- if (is.factor(y)) y == "Yes" else y == 1L
+    n_positive <- sum(is_positive, na.rm = TRUE)
+    n_negative <- sum(!is_positive, na.rm = TRUE)
+    if (min(n_positive, n_negative) < min_per_class) {
+      stop(
+        "Cohort '", cohort_names[[i]], "' has ", n_positive, " positive and ",
+        n_negative, " negative sample(s). `", caller, "()` estimates the ",
+        "effect within each cohort and needs at least ", min_per_class,
+        " of each class in every cohort. Remove that cohort, or pool it with ",
+        "another, before selecting features.",
+        call. = FALSE
+      )
+    }
+  }
+  invisible(TRUE)
 }
 
 #' Ensure Input is a List of Cohorts

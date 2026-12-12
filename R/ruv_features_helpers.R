@@ -6,6 +6,7 @@
 #' implementation detail.
 #'
 #' @name ruv_features_helpers
+#' @noRd
 NULL
 
 
@@ -158,6 +159,9 @@ NULL
     tryCatch(
       {
         fit <- ruv::variance_adjust(fit, ebayes = TRUE)
+        # variance_adjust() adds the moderated variances but leaves `t`
+        # untouched; recompute it so the adjustment reaches the ranking.
+        fit$t <- fit$betahat / sqrt(fit$varbetahat.ebayes)
       },
       error = function(e) {
         warning(
@@ -222,9 +226,18 @@ NULL
   }
   names(discrimination) <- feature_names
 
+  # The loadings on the unwanted factors are in the units of each feature,
+  # whereas the t-statistic is unit-free. Dividing by the residual standard
+  # deviation puts both on the same footing; otherwise features measured on
+  # a compressed scale look free of unwanted variation and rise in the
+  # ranking whatever their signal.
   alpha <- fit$alpha
   if (is.matrix(alpha) && nrow(alpha) > 0L) {
     alpha_norm <- sqrt(colSums(alpha^2))
+    residual_sd <- sqrt(as.numeric(fit$sigma2))
+    scalable <- length(residual_sd) == length(alpha_norm) &
+      is.finite(residual_sd) & residual_sd > 0
+    alpha_norm[scalable] <- alpha_norm[scalable] / residual_sd[scalable]
   } else {
     alpha_norm <- rep(0, length(feature_names))
   }

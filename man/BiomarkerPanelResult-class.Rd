@@ -5,6 +5,23 @@
 \alias{BiomarkerPanelResult-class}
 \alias{BiomarkerPanelResult}
 \title{Biomarker Panel Result Class}
+\usage{
+BiomarkerPanelResult(
+  base_features = character(),
+  features = character(),
+  metrics = numeric(),
+  objectives = data.frame(),
+  control = list(),
+  training_data = list(),
+  model = NULL
+)
+}
+\arguments{
+\item{base_features, features, metrics, objectives, control, training_data, model}{Values for the slots of the same name.}
+}
+\value{
+\code{BiomarkerPanelResult()} returns a \code{BiomarkerPanelResult} object.
+}
 \description{
 Stores a fitted biomarker panel including selected biomarkers,
 performance summaries, and the trained model. This class is
@@ -32,3 +49,51 @@ fitting. For pairwise transforms, these are the ratio names (e.g., "A--B").}
 transformed features.}
 }}
 
+\section{Creating objects}{
+
+Objects of this class are returned by \code{\link[=fit_panel]{fit_panel()}}.
+\code{BiomarkerPanelResult()} is the constructor that function uses: it takes
+one argument per slot and checks the validity of the result.
+}
+
+\section{Accessors}{
+
+\itemize{
+\item \code{\link[=panel_base_features]{panel_base_features()}}: the features to measure.
+\item \code{\link[=panel_features]{panel_features()}}: the model terms built from them.
+\item \code{\link[=panel_metrics]{panel_metrics()}}: objective values estimated during the search.
+\item \code{\link[=panel_model]{panel_model()}}: the fitted model.
+}
+}
+
+\section{Validity}{
+
+Feature names are not missing and \code{metrics} is a named vector.
+}
+
+\examples{
+sim <- simulate_expression_data(p = 30, n = 40, k = 2, seed = 1)
+opt <- optimize_panel(
+    sim$x_list, sim$y_list,
+    objectives = define_objectives(c("auc", "num_features")),
+    max_features = 4, feature_transform = "none", regularized = FALSE,
+    algorithm = "NSGA-II", nsga_control = list(popSize = 12, maxiter = 3),
+    seed = 1
+)
+panel <- fit_panel(opt, solution_id = 1)
+panel
+panel_base_features(panel)
+panel_metrics(panel)
+
+# The constructor assembles a panel from its parts and validates it
+BiomarkerPanelResult(
+    base_features = panel_base_features(panel),
+    features = panel_features(panel),
+    metrics = panel_metrics(panel),
+    model = panel_model(panel)
+)
+}
+\seealso{
+\code{\link[=evaluate_panel]{evaluate_panel()}}, \code{\link[=evaluate_panel_by_cohort]{evaluate_panel_by_cohort()}} and
+\code{\link[=calibrate_panel]{calibrate_panel()}}.
+}

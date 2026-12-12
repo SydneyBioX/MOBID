@@ -4,6 +4,7 @@
 #' points, useful for rule-out diagnostic applications.
 #'
 #' @name evaluate_sensitivity
+#' @noRd
 NULL
 
 #' Find Threshold for Target Sensitivity
@@ -38,17 +39,34 @@ NULL
 #' @export
 #' @seealso [evaluate_panel()] to evaluate with a specific cutoff,
 #'   [metric_specificity_at_sensitivity()] for the optimization objective.
+#' @details
+#' The threshold is read off the ROC curve of the samples supplied, so the
+#' sensitivity and specificity returned describe those same samples and are
+#' optimistic. For an honest estimate choose the threshold on one set of
+#' samples, for example [heldout_data()], and apply it to another with
+#' [evaluate_panel()] and its `cutoff_prob` argument, as in the example.
+#' [calibrate_panel()] chooses a threshold with a probabilistic guarantee.
 #' @examples
-#' # After optimizing with specificity_at_sensitivity objective:
-#' # result <- optimize_panel(x, y, objectives = build_objectives(
-#' #   metrics = c("specificity_at_sensitivity", "num_features")
-#' # ))
-#' #
-#' # Find the threshold for 90% sensitivity:
-#' # thresh_info <- find_threshold_for_sensitivity(result, x_val, y_val)
-#' #
-#' # Evaluate at that threshold:
-#' # eval <- evaluate_panel(result, x_val, y_val, cutoff_prob = thresh_info$threshold)
+#' sim <- simulate_expression_data(p = 30, n = 80, k = 3, seed = 1)
+#' opt <- optimize_panel(
+#'     sim$x_list[1:2], sim$y_list[1:2],
+#'     objectives = define_objectives(c("auc", "num_features")),
+#'     max_features = 4, feature_transform = "none", regularized = FALSE,
+#'     algorithm = "NSGA-II", nsga_control = list(popSize = 12, maxiter = 3),
+#'     train_ratio = 0.6, seed = 1
+#' )
+#' panel <- fit_panel(opt, solution_id = 1)
+#'
+#' # Choose the threshold on the held-out part of the training cohorts ...
+#' heldout <- heldout_data(opt)
+#' operating_point <- find_threshold_for_sensitivity(
+#'     panel, heldout$x, heldout$y, target_sensitivity = 0.9
+#' )
+#' operating_point$threshold
+#'
+#' # ... and apply it to a cohort that played no part in choosing it
+#' evaluate_panel(panel, sim$x_list[[3]], sim$y_list[[3]],
+#'                cutoff_prob = operating_point$threshold)$metrics
 find_threshold_for_sensitivity <- function(panel,
                                             x,
                                             y,
@@ -136,8 +154,13 @@ find_threshold_for_sensitivity <- function(panel,
 #'
 #' Convenience wrapper that combines [find_threshold_for_sensitivity()] and
 #' [evaluate_panel()] to evaluate a panel at the operating point corresponding
-#' to a target sensitivity level. This is the recommended way to evaluate
-#' panels optimized with [metric_specificity_at_sensitivity()].
+#' to a target sensitivity level.
+#'
+#' The threshold is chosen on the same samples the metrics are computed on,
+#' so the result describes how the panel could have performed on these
+#' samples with the best threshold in hindsight; it is not an estimate of
+#' performance on new samples. See [find_threshold_for_sensitivity()] for
+#' how to choose the threshold on separate data.
 #'
 #' @inheritParams find_threshold_for_sensitivity
 #' @param objectives Optional override for objectives. Defaults to sensitivity,
@@ -149,13 +172,21 @@ find_threshold_for_sensitivity <- function(panel,
 #' @export
 #' @seealso [find_threshold_for_sensitivity()], [evaluate_panel()].
 #' @examples
-#' # After optimizing with specificity_at_sensitivity:
-#' # result <- optimize_panel(x, y, objectives = build_objectives(
-#' #   metrics = c("specificity_at_sensitivity", "num_features")
-#' # ))
-#' #
-#' # Evaluate at 90% sensitivity operating point:
-#' # eval <- evaluate_panel_at_sensitivity(result, x_val, y_val)
+#' sim <- simulate_expression_data(p = 30, n = 40, k = 3, seed = 1)
+#' opt <- optimize_panel(
+#'     sim$x_list[1:2], sim$y_list[1:2],
+#'     objectives = define_objectives(c("auc", "num_features")),
+#'     max_features = 4, feature_transform = "none", regularized = FALSE,
+#'     algorithm = "NSGA-II", nsga_control = list(popSize = 12, maxiter = 3),
+#'     seed = 1
+#' )
+#' panel <- fit_panel(opt, solution_id = 1)
+#'
+#' evaluation <- evaluate_panel_at_sensitivity(
+#'     panel, sim$x_list[[3]], sim$y_list[[3]], target_sensitivity = 0.9
+#' )
+#' evaluation$metrics
+#' evaluation$target_sensitivity_info$threshold
 evaluate_panel_at_sensitivity <- function(panel,
                                            x,
                                            y,

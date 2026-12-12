@@ -19,3 +19,9 @@ Character vector of selected biomarker identifiers (length up to
 \description{
 Assemble a panel by inclusion frequency.
 }
+\examples{
+frequencies <- compute_inclusion_frequencies(
+    list(c("A", "B", "C"), c("A", "C"), c("A", "D"))
+)
+select_panel_inclusion_frequency(frequencies, panel_size = 2)
+}

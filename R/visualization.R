@@ -1,3 +1,41 @@
+#' Fill In the Axes of a Front Plot
+#'
+#' An axis the caller left as `NULL` becomes the first candidate that the
+#' other axis does not already show, so a plot never puts the same metric on
+#' both axes by default.
+#'
+#' @param x_metric,y_metric The caller's choices, or `NULL`.
+#' @param candidates Column names in order of preference.
+#' @param key Function mapping column names to the metric they hold. Two
+#'   columns with the same key (`auc` and `obj_auc`, say) show the same
+#'   metric and are not paired.
+#' @return A list with elements `x` and `y`. An axis for which no candidate
+#'   is left is `NA`.
+#' @noRd
+.resolve_plot_axes <- function(x_metric, y_metric, candidates,
+                               key = identity) {
+  free <- function(taken) {
+    candidates[!key(candidates) %in% key(taken)][1L]
+  }
+  if (is.null(x_metric)) {
+    x_metric <- free(y_metric)
+  }
+  if (is.null(y_metric)) {
+    y_metric <- free(x_metric)
+  }
+  list(x = x_metric, y = y_metric)
+}
+
+# The metric a column of evaluate_pareto_solutions() holds: `obj_auc` is
+# the objective `auc` scored on the same predictions as the `auc` column,
+# and `obj_num_features` is `n_features`.
+.plot_metric_key <- function(columns) {
+  if (!is.character(columns)) {
+    return(columns)
+  }
+  sub("^n_features$", "num_features", sub("^obj_", "", columns))
+}
+
 #' Animate Pareto Front Evolution Alongside Feature Inclusion
 #'
 #' Two-panel animated GIF showing how the rank-1 (Pareto) population evolves
@@ -13,8 +51,9 @@
 #' generations; features not present in a given generation drop to zero.
 #'
 #' @param optimization_result An `OptimizationResult` from [optimize_panel()].
-#' @param x_metric,y_metric Objective names for the Pareto panel axes.
-#'   Defaults `"sensitivity"` / `"specificity"`.
+#' @param x_metric,y_metric Objective names for the Pareto panel axes. By
+#'   default the first two objectives of the search. When only one is given,
+#'   the other is the first objective that differs from it.
 #' @param top_n_features Integer; number of features to display on the
 #'   right panel. Default `15`.
 #' @param generations One of: `NULL` (all recorded generations, default), a
@@ -31,15 +70,23 @@
 #' @export
 #' @seealso [optimize_panel()], [nsga_history()], [hypervolume_history()]
 #' @examples
-#' \dontrun{
-#' opt <- optimize_panel(x, y, record_history = TRUE)
-#' anim <- plot_pareto_evolution(opt)
-#' anim  # display in RStudio viewer
-#' plot_pareto_evolution(opt, path = "evolution.gif")
+#' if (requireNamespace("ggplot2", quietly = TRUE) &&
+#'     requireNamespace("patchwork", quietly = TRUE) &&
+#'     requireNamespace("magick", quietly = TRUE)) {
+#'     sim <- simulate_expression_data(p = 20, n = 40, k = 2, seed = 1)
+#'     opt <- optimize_panel(
+#'         sim$x_list, sim$y_list,
+#'         max_features = 4, feature_transform = "none", regularized = FALSE,
+#'         algorithm = "NSGA-II", nsga_control = list(popSize = 12, maxiter = 2),
+#'         record_history = TRUE, seed = 1
+#'     )
+#'     animation <- plot_pareto_evolution(opt, top_n_features = 5,
+#'                                        width = 400, height = 200)
+#'     length(animation)
 #' }
 plot_pareto_evolution <- function(optimization_result,
-                                  x_metric = "sensitivity",
-                                  y_metric = "specificity",
+                                  x_metric = NULL,
+                                  y_metric = NULL,
                                   top_n_features = 15L,
                                   generations = NULL,
                                   fps = 4,
@@ -51,7 +98,7 @@ plot_pareto_evolution <- function(optimization_result,
   for (pkg in c("ggplot2", "patchwork", "magick")) {
     if (!requireNamespace(pkg, quietly = TRUE)) {
       stop("Package '", pkg, "' is required for plot_pareto_evolution(). ",
-           "Install with install.packages('", pkg, "').", call. = FALSE)
+           "Install it with BiocManager::install('", pkg, "').", call. = FALSE)
     }
   }
   if (!inherits(optimization_result, "OptimizationResult")) {
@@ -62,6 +109,15 @@ plot_pareto_evolution <- function(optimization_result,
   if (!is.data.frame(hist) || !nrow(hist)) {
     stop("No NSGA history recorded. Re-run optimize_panel() with ",
          "record_history = TRUE.", call. = FALSE)
+  }
+  searched <- names(optimization_result@control$objective_directions)
+  axes <- .resolve_plot_axes(x_metric, y_metric, searched)
+  x_metric <- axes$x
+  y_metric <- axes$y
+  if (!is.character(x_metric) || length(x_metric) != 1L || is.na(x_metric) ||
+      !is.character(y_metric) || length(y_metric) != 1L || is.na(y_metric)) {
+    stop("`x_metric` and `y_metric` must each name one objective of the ",
+         "search.", call. = FALSE)
   }
   for (col in c(x_metric, y_metric, "is_pareto", "generation",
                 "base_features", "n_features")) {
@@ -168,7 +224,7 @@ plot_pareto_evolution <- function(optimization_result,
           panel.grid.minor = ggplot2::element_blank()
         )
 
-      print(patchwork::wrap_plots(p_pareto, p_freq, ncol = 2L))
+      plot(patchwork::wrap_plots(p_pareto, p_freq, ncol = 2L))
     }
   }, finally = grDevices::dev.off())
 
@@ -198,13 +254,20 @@ plot_pareto_evolution <- function(optimization_result,
 #'   [evaluate_pareto_solutions()].
 #' @param objectives Optional objective override; passed to
 #'   [evaluate_pareto_solutions()].
-#' @param x_metric Character; column name for the x-axis. Any column of
-#'   [evaluate_pareto_solutions()] output, i.e. `"sensitivity"`,
-#'   `"specificity"`, `"auc"`, `"n_features"`, `"n_base_features"`, or an
-#'   `obj_`-prefixed optimisation objective such as `"obj_auc"`. Default
-#'   `"sensitivity"`.
-#' @param y_metric Character; column name for the y-axis. Same options as
-#'   `x_metric`. Default `"specificity"`.
+#' @param x_metric,y_metric Character; column names for the axes. Any column
+#'   of [evaluate_pareto_solutions()] output, i.e. `"sensitivity"`,
+#'   `"specificity"`, `"auc"`, `"n_features"`, `"n_model_terms"`, or an
+#'   `obj_`-prefixed optimisation objective such as `"obj_auc"`. The default
+#'   `NULL` plots the trade-off the search optimised: its first two
+#'   objectives that can be scored on the evaluation data (the `obj_`
+#'   columns; a cohort-aware objective cannot be scored on a single cohort
+#'   and is passed over). When objectives are not re-scored
+#'   (`objectives = NA`) the default is `"auc"` against `"n_features"`.
+#'   When one axis is given, or the search had a single scorable objective,
+#'   the other axis is the first of those objectives, then `"auc"`, then
+#'   `"n_features"`, that shows a different metric (`"auc"` and `"obj_auc"`
+#'   are the same metric, as are `"n_features"` and `"obj_num_features"`).
+#'   `"sensitivity"` and `"specificity"` are taken at a cut-off of 0.5.
 #' @param color_by Column name to map to point colour (e.g. `"n_features"`,
 #'   `"auc"`, an `obj_` column), or `NULL` to disable. Default
 #'   `"n_features"`.
@@ -212,8 +275,8 @@ plot_pareto_evolution <- function(optimization_result,
 #' @param point_alpha Numeric; point transparency. Default `0.7`.
 #' @param viridis_option Character; viridis palette name. Default `"plasma"`.
 #' @param title Character or `NULL`; plot title. Auto-generated when `NULL`.
-#' @param xlab Character or `NULL`; x-axis label. Defaults to `x_metric`.
-#' @param ylab Character or `NULL`; y-axis label. Defaults to `y_metric`.
+#' @param xlab,ylab Character or `NULL`; axis labels. Default to the label
+#'   of the objective for an `obj_` column and to the column name otherwise.
 #' @param color_label Character or `NULL`; color legend label. Defaults to
 #'   `color_by`.
 #' @param connect Logical; if `TRUE`, connect points with a line sorted by the
@@ -221,7 +284,8 @@ plot_pareto_evolution <- function(optimization_result,
 #' @param on_error One of `"warn"` or `"stop"`. Controls behaviour when a
 #'   solution fails evaluation. `"warn"` (default) skips the solution with a
 #'   warning; `"stop"` raises an error immediately.
-#' @param regularized Logical; passed to [fit_panel()]. Default `TRUE`.
+#' @param regularized Logical; passed to [fit_panel()]. The default `NULL`
+#'   uses the model type of the optimisation.
 #' @param verbose Logical; print progress messages. Default `interactive()`.
 #' @return A `ggplot` object. The underlying metrics data frame is accessible
 #'   via `$data`.
@@ -229,19 +293,28 @@ plot_pareto_evolution <- function(optimization_result,
 #' @seealso [evaluate_pareto_solutions()], [optimize_panel()], [fit_panel()],
 #'   [evaluate_panel()]
 #' @examples
-#' \dontrun{
-#' opt <- optimize_panel(x_train, y_train, objectives = define_objectives())
-#' p <- plot_pareto_front(opt, x_test, y_test)
-#' p          # display plot
-#' p$data     # access metrics data.frame
+#' if (requireNamespace("ggplot2", quietly = TRUE)) {
+#'     sim <- simulate_expression_data(p = 30, n = 40, k = 3, seed = 1)
+#'     opt <- optimize_panel(
+#'         sim$x_list[1:2], sim$y_list[1:2],
+#'         max_features = 4, feature_transform = "none", regularized = FALSE,
+#'         algorithm = "NSGA-II", nsga_control = list(popSize = 12, maxiter = 3),
+#'         seed = 1
+#'     )
+#'
+#'     # Every solution refitted and scored on the cohort left out of the search
+#'     front_plot <- plot_pareto_front(opt, sim$x_list[[3]], sim$y_list[[3]],
+#'                                     verbose = FALSE)
+#'     front_plot
+#'     head(front_plot$data)
 #' }
 plot_pareto_front <- function(optimization_result,
                               x = NULL,
                               y = NULL,
                               cohort = NULL,
                               objectives = NULL,
-                              x_metric = "sensitivity",
-                              y_metric = "specificity",
+                              x_metric = NULL,
+                              y_metric = NULL,
                               color_by = "n_features",
                               point_size = 4,
                               point_alpha = 0.7,
@@ -252,7 +325,7 @@ plot_pareto_front <- function(optimization_result,
                               color_label = NULL,
                               connect = FALSE,
                               on_error = c("warn", "stop"),
-                              regularized = TRUE,
+                              regularized = NULL,
                               verbose = interactive()) {
   if (!requireNamespace("ggplot2", quietly = TRUE)) {
     stop("ggplot2 is required for plot_pareto_front()", call. = FALSE)
@@ -267,6 +340,24 @@ plot_pareto_front <- function(optimization_result,
     regularized = regularized,
     verbose = verbose
   )
+
+  # By default the axes are the first two objectives of the search that
+  # could be scored on these data (a cohort-aware objective cannot be on a
+  # single cohort), and a default axis never repeats the metric on the other
+  # axis, under either of its column names.
+  obj_cols <- grep("^obj_", names(plot_df), value = TRUE)
+  scored <- vapply(obj_cols, function(col) any(is.finite(plot_df[[col]])),
+                   logical(1))
+  axes <- .resolve_plot_axes(x_metric, y_metric,
+                             c(obj_cols[scored], "auc", "n_features"),
+                             key = .plot_metric_key)
+  x_metric <- axes$x
+  y_metric <- axes$y
+  if (!is.character(x_metric) || length(x_metric) != 1L ||
+      !is.character(y_metric) || length(y_metric) != 1L) {
+    stop("`x_metric` and `y_metric` must each name one column of ",
+         "evaluate_pareto_solutions().", call. = FALSE)
+  }
 
   requested <- c(x_metric, y_metric, color_by)
   missing_cols <- setdiff(requested, names(plot_df))
@@ -304,12 +395,20 @@ plot_pareto_front <- function(optimization_result,
   }
 
   bounded <- c("sensitivity", "specificity", "auc")
-  if (x_metric %in% bounded && y_metric %in% bounded) {
+  if (all(.plot_metric_key(c(x_metric, y_metric)) %in% bounded)) {
     p <- p + ggplot2::coord_cartesian(xlim = c(0, 1), ylim = c(0, 1))
   }
 
-  x_label <- if (!is.null(xlab)) xlab else x_metric
-  y_label <- if (!is.null(ylab)) ylab else y_metric
+  objective_labels <- attr(plot_df, "objective_labels")
+  axis_label <- function(metric) {
+    if (metric %in% names(objective_labels)) {
+      objective_labels[[metric]]
+    } else {
+      metric
+    }
+  }
+  x_label <- if (!is.null(xlab)) xlab else axis_label(x_metric)
+  y_label <- if (!is.null(ylab)) ylab else axis_label(y_metric)
 
   p + ggplot2::labs(x = x_label, y = y_label, title = title) +
     ggplot2::theme_bw(base_size = 12)
@@ -330,9 +429,19 @@ plot_pareto_front <- function(optimization_result,
 #' @export
 #' @seealso [analyze_feature_stability()]
 #' @examples
-#' # stability <- analyze_feature_stability(panel_result)
-#' # plot_feature_stability(stability)
-#' # plot_feature_stability(stability, top_n = 10, highlight_threshold = 0.7)
+#' if (requireNamespace("ggplot2", quietly = TRUE)) {
+#'     sim <- simulate_expression_data(p = 30, n = 40, k = 2, seed = 1)
+#'     opt <- optimize_panel(
+#'         sim$x_list, sim$y_list,
+#'         objectives = define_objectives(c("auc", "num_features")),
+#'         max_features = 4, feature_transform = "none", regularized = FALSE,
+#'         algorithm = "NSGA-II", nsga_control = list(popSize = 12, maxiter = 3),
+#'         seed = 1
+#'     )
+#'     stability <- analyze_feature_stability(opt,
+#'                                            feature_type = "base_features")
+#'     plot_feature_stability(stability, top_n = 10)
+#' }
 plot_feature_stability <- function(stability_result,
                                    top_n = 20L,
                                    highlight_threshold = 0.5,
@@ -433,13 +542,22 @@ plot_feature_stability <- function(stability_result,
 #' @export
 #' @seealso [evaluate_panel_by_cohort()]
 #' @examples
-#' # cohort_metrics <- evaluate_panel_by_cohort(panel, x_list, y_list)
-#' # plot_cohort_comparison(cohort_metrics)
-#' #
-#' # Compare methods:
-#' # moo_metrics$method <- "MOO"
-#' # lasso_metrics$method <- "LASSO"
-#' # plot_cohort_comparison(rbind(moo_metrics, lasso_metrics))
+#' if (requireNamespace("ggplot2", quietly = TRUE)) {
+#'     # A data frame as returned by evaluate_panel_by_cohort()
+#'     cohort_metrics <- data.frame(
+#'         cohort = c("A", "B", "C"),
+#'         sensitivity = c(0.82, 0.75, 0.68),
+#'         specificity = c(0.70, 0.78, 0.81),
+#'         auc = c(0.84, 0.80, 0.77)
+#'     )
+#'     plot_cohort_comparison(cohort_metrics)
+#'
+#'     # Two methods side by side
+#'     reference <- transform(cohort_metrics, auc = auc - 0.05)
+#'     cohort_metrics$method <- "Panel"
+#'     reference$method <- "Reference"
+#'     plot_cohort_comparison(rbind(cohort_metrics, reference), metrics = "auc")
+#' }
 plot_cohort_comparison <- function(cohort_metrics,
                                    metrics = NULL,
                                    facet_by = c("metric", "cohort"),

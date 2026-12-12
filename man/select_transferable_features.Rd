@@ -21,8 +21,10 @@ select_transferable_features(
 \item{x_list}{A matrix-like object, \code{SummarizedExperiment}, or list of such
 objects. Rows represent samples and columns represent features.}
 
-\item{y_list}{A binary response aligned with \code{x_list}. Must be a factor with
-levels \code{c("No", "Yes")}. Provide a list when \code{x_list} is a list.}
+\item{y_list}{A binary response aligned with \code{x_list} (see
+\code{\link[=ensure_binary_response]{ensure_binary_response()}}), or a list of responses when \code{x_list} is a
+list. For \code{SummarizedExperiment} inputs it may instead name a column of
+\code{colData()}.}
 
 \item{n_features}{Maximum number of features to return (default \code{50}).}
 
@@ -66,4 +68,30 @@ Features are aligned across cohorts via intersection of shared
 column names. For more flexible alignment strategies (e.g., majority
 voting or median imputation), use the \code{feature_alignment} parameter
 in \code{\link[=optimize_panel]{optimize_panel()}}.
+}
+\section{Input scale}{
+
+Features are assumed to be on a log scale with roughly constant variance
+(for example log2 CPM, RMA values or log intensities). Raw counts should
+be transformed first.
+}
+
+\section{Selection bias}{
+
+This function uses the outcome labels. If the feature pool is chosen from
+all samples and panels are then cross-validated on those same samples, the
+performance estimates are optimistic, because the left-out folds have
+already influenced which features are in the pool; on pure noise such a
+pipeline reports cross-validated AUCs around 0.8. Select features on
+training samples only, and keep a test set (ideally a whole cohort) that
+neither feature selection nor \code{\link[=optimize_panel]{optimize_panel()}} sees. Report performance
+on that test set.
+}
+
+\examples{
+sim <- simulate_expression_data(p = 300, n = 40, k = 3, seed = 1)
+selected <- select_transferable_features(
+    sim$x_list[1:2], sim$y_list[1:2], n_features = 10
+)
+str(selected, max.level = 1)
 }
