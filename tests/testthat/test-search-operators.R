@@ -17,14 +17,15 @@
 
 test_that("adaptive decoding keeps exactly the features above the largest gap", {
   pool <- sprintf("f%02d", 1:40)
-  for (k in 2:6) {
+  high <- lapply(2:6, function(k) seq(5L, by = 3L, length.out = k))
+  idx <- lapply(high, function(h) {
     weights <- rep(0.1, 40L)
-    high <- seq(5L, by = 3L, length.out = k)
-    weights[high] <- seq(0.9, 0.8, length.out = k)
-    idx <- .select_panel_indices(weights, pool, max_features = 6L,
-                                 min_features_required = 2L)
-    expect_identical(idx, high)
-  }
+    weights[h] <- seq(0.9, 0.8, length.out = length(h))
+    .select_panel_indices(weights, pool, max_features = 6L,
+                          min_features_required = 2L)
+  })
+  # One element per panel size k = 2:6.
+  expect_identical(idx, high)
   # The cap and the floor still apply.
   weights <- rep(0.1, 40L)
   weights[1:9] <- 0.9

@@ -143,13 +143,18 @@ test_that("CV folds spread small cohorts and unseen cohorts do not crash", {
   set.seed(3)
   y <- factor(rep(c("No", "Yes"), 41L), levels = c("No", "Yes"))
   cohort <- c(rep("big1", 40L), rep("big2", 40L), rep("pilot", 2L))
-  for (i in 1:20) {
+  # Every one of 20 random fold assignments must use exactly folds 1:5, keep
+  # fold sizes within 1 of each other and put >= 7 of each class in every fold
+  # (the two pilot samples are different classes, so different strata).
+  ok <- vapply(1:20, function(i) {
     folds <- .create_stratified_folds(y, 5L, cohort)
-    expect_equal(sort(unique(folds)), 1:5)
-    expect_true(max(table(folds)) - min(table(folds)) <= 1L)
-    # The two pilot samples are different classes, so different strata.
-    expect_true(all(table(folds, y) >= 7L))
-  }
+    identical(sort(unique(folds)), 1:5) &&
+      max(table(folds)) - min(table(folds)) <= 1L &&
+      all(table(folds, y) >= 7L)
+  }, logical(1))
+  expect_true(all(ok),
+              info = paste("failing repetitions:",
+                           paste(which(!ok), collapse = ", ")))
   x <- matrix(rnorm(82L * 3L), nrow = 82L,
               dimnames = list(NULL, c("a", "b", "c")))
   folds <- .create_stratified_folds(y, 5L, cohort)
