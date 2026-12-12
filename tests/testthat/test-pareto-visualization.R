@@ -33,25 +33,20 @@
   list(opt = opt, x_test = x_test, y_test = y_test)
 }
 
-test_that("evaluate_pareto_solutions returns held-out metrics", {
-  skip_slow_tests()
-
-  fix <- suppressWarnings(.make_pareto_fixture())
-
-  df <- suppressWarnings(
-    evaluate_pareto_solutions(
-      fix$opt, fix$x_test, fix$y_test,
-      regularized = FALSE, verbose = FALSE
-    )
-  )
-
-  expect_equal(df$solution_id, solutions(fix$opt)$solution_id)
+# The search is seeded and the blocks only change their own copy, so it is
+# built once, on first use (after skip_slow_tests()), and then reused.
+.pareto_fixture <- local({
+  cache <- NULL
+  function() {
+    if (is.null(cache)) cache <<- suppressWarnings(.make_pareto_fixture())
+    cache
+  }
 })
 
 test_that("evaluate_pareto_solutions uses stored held-out data", {
   skip_slow_tests()
 
-  fix <- suppressWarnings(.make_pareto_fixture())
+  fix <- .pareto_fixture()
   fix$opt@control$heldout_x <- fix$x_test
   fix$opt@control$heldout_y <- fix$y_test
 
@@ -137,7 +132,7 @@ test_that(".resolve_stored_objectives falls back to objective_directions", {
 test_that("evaluate_pareto_solutions reports the optimised objectives", {
   skip_slow_tests()
 
-  fix <- suppressWarnings(.make_pareto_fixture())
+  fix <- .pareto_fixture()
 
   df <- suppressWarnings(
     evaluate_pareto_solutions(
@@ -145,6 +140,8 @@ test_that("evaluate_pareto_solutions reports the optimised objectives", {
       regularized = FALSE, verbose = FALSE
     )
   )
+  # One held-out row per Pareto solution, in the same order
+  expect_equal(df$solution_id, solutions(fix$opt)$solution_id)
 
   # num_features is data-independent, so it must match the panel size exactly
   expect_equal(df$obj_num_features, df$n_features)
@@ -164,7 +161,7 @@ test_that("color_by = NULL produces plot without colour mapping", {
   skip_slow_tests()
   skip_if_not_installed("ggplot2")
 
-  fix <- .make_pareto_fixture()
+  fix <- .pareto_fixture()
 
   p <- plot_pareto_front(
     fix$opt, fix$x_test, fix$y_test,

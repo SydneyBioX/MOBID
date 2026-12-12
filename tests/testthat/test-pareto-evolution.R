@@ -51,9 +51,14 @@ test_that("plot_pareto_evolution returns a magick animation with one frame per g
   skip_if_not_installed("magick")
 
   res <- make_evo_result(make_history())
+  out <- tempfile(fileext = ".gif")
+  on.exit(unlink(out), add = TRUE)
 
-  anim <- plot_pareto_evolution(res, width = 320, height = 200, fps = 2)
+  # With `path` the GIF is also written to disk, and the animation returned
+  anim <- plot_pareto_evolution(res, width = 320, height = 200, fps = 2,
+                                path = out)
   expect_equal(length(anim), 3L)
+  expect_gt(file.size(out), 0)
 })
 
 test_that("plot_pareto_evolution subsamples generations when given a count", {
@@ -78,19 +83,6 @@ test_that("plot_pareto_evolution accepts an explicit generation vector", {
   anim <- plot_pareto_evolution(res, width = 320, height = 200, fps = 2,
                                 generations = c(1L, 3L))
   expect_equal(length(anim), 2L)
-})
-
-test_that("plot_pareto_evolution writes a GIF to disk when path is supplied", {
-  skip_if_not_installed("ggplot2")
-  skip_if_not_installed("patchwork")
-  skip_if_not_installed("magick")
-
-  res <- make_evo_result(make_history())
-  out <- tempfile(fileext = ".gif")
-  on.exit(unlink(out), add = TRUE)
-
-  plot_pareto_evolution(res, width = 320, height = 200, fps = 2, path = out)
-  expect_true(file.exists(out))
 })
 
 test_that("plot_pareto_evolution plots the objectives of the search by default", {
