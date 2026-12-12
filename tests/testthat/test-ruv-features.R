@@ -52,17 +52,14 @@ test_that("select_ruv_features prioritises signal genes over batch genes", {
     n_features = 20, k = 2
   ))
 
-  # At least some signal genes should appear in top features
-  signal_in_top <- intersect(result$features, fixture$signal_genes)
-  expect_true(length(signal_in_top) >= 1)
+  # All 20 genes are returned; the five signal genes lead the ranking
+  expect_setequal(head(result$features, 5), fixture$signal_genes)
 
   # Mean score of signal genes should exceed mean score of batch genes
   scores <- result$scores
   signal_scores <- scores$score[scores$feature %in% fixture$signal_genes]
   batch_scores <- scores$score[scores$feature %in% fixture$batch_genes]
-  if (length(signal_scores) > 0 && length(batch_scores) > 0) {
-    expect_gt(mean(signal_scores), mean(batch_scores))
-  }
+  expect_gt(mean(signal_scores), mean(batch_scores))
 })
 
 test_that("neg_control_method = 'list' works with user-supplied genes", {
@@ -77,7 +74,7 @@ test_that("neg_control_method = 'list' works with user-supplied genes", {
     neg_control_genes = fixture$null_genes
   ))
 
-  expect_true(all(result$ruv_summary$control_genes %in% fixture$null_genes))
+  expect_setequal(result$ruv_summary$control_genes, fixture$null_genes)
 })
 
 test_that("the RUV score does not depend on the scale of a feature", {
