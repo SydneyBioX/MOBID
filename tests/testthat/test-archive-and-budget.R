@@ -19,6 +19,21 @@ budget_search <- function(sim, ..., popSize = 12, maxiter = 4,
   )
 }
 
+# The default search on the seed-32 data, which three blocks below only read.
+# simulate_expression_data() and optimize_panel() scope their seeds, so the
+# result is the same whichever block builds it, and building it leaves the
+# random number stream as it was. It is built on first use.
+seed32_search <- local({
+  cache <- NULL
+  function() {
+    if (is.null(cache)) {
+      sim <- simulate_expression_data(p = 20, n = 30, k = 2, seed = 32)
+      cache <<- budget_search(sim)
+    }
+    cache
+  }
+})
+
 test_that("the default objectives are discrimination and panel size", {
   defaults <- eval(formals(optimize_panel)$objectives)
   expect_named(defaults, c("auc", "num_features"))
@@ -41,8 +56,7 @@ test_that("the default objectives are discrimination and panel size", {
 })
 
 test_that("the archive holds every distinct panel the search scored", {
-  sim <- simulate_expression_data(p = 20, n = 30, k = 2, seed = 32)
-  result <- budget_search(sim)
+  result <- seed32_search()
   archive <- evaluated_panels(result)
   stats <- control_parameters(result)$search_stats
 
@@ -94,8 +108,7 @@ dominated_in_archive <- function(archive, maximise, minimise = "num_features") {
 }
 
 test_that("the front is the set of panels no other scored panel dominates", {
-  sim <- simulate_expression_data(p = 20, n = 30, k = 2, seed = 32)
-  result <- budget_search(sim)
+  result <- seed32_search()
   archive <- evaluated_panels(result)
 
   dominated <- dominated_in_archive(archive, "auc")
@@ -185,22 +198,29 @@ test_that("`within` returns the panels close to the best of their size", {
   # The best panel of every size is always included, with a gap of zero
   best <- tapply(archive$auc[archive$feasible],
                  archive$n_features[archive$feasible], max)
-  for (size in names(best)) {
-    rows <- close[close$n_features == as.integer(size), ]
-    expect_equal(max(rows$auc), best[[size]])
-    expect_equal(min(rows$gap), 0)
-    expect_true(all(rows$auc >= best[[size]] - 0.03 - 1e-12))
-    expect_false(is.unsorted(rows$gap))
-  }
+  expect_equal(tapply(close$auc, close$n_features, max), best)
+  expect_equal(as.vector(tapply(close$gap, close$n_features, min)),
+               rep(0, length(best)))
+  # The gap is the distance from the best of the same size, and the panels
+  # of a size come in order of it
+  best_of_size <- as.vector(best[as.character(close$n_features)])
+  expect_equal(close$gap, best_of_size - close$auc)
+  expect_true(all(close$auc >= best_of_size - 0.03 - 1e-12))
+  expect_false(any(vapply(split(close$gap, close$n_features), is.unsorted,
+                          logical(1))))
   # A tolerance of zero keeps only the best of each size; a large one keeps
   # every feasible panel
-  expect_true(all(evaluated_panels(result, within = 0)$gap == 0))
+  zero <- evaluated_panels(result, within = 0)
+  expect_gt(nrow(zero), 0L)
+  expect_identical(zero$gap, rep(0, nrow(zero)))
   expect_identical(nrow(evaluated_panels(result, within = 1)),
                    sum(archive$feasible))
 
-  # A minimised objective is handled in its own direction
+  # A minimised objective is handled in its own direction. Every panel of a
+  # size has the same num_features, so a tolerance of zero keeps them all.
   by_size <- evaluated_panels(result, within = 0, metric = "num_features")
-  expect_true(all(by_size$gap == 0))
+  expect_identical(nrow(by_size), sum(archive$feasible))
+  expect_identical(by_size$gap, rep(0, nrow(by_size)))
 
   expect_error(evaluated_panels(result, within = -0.1), "non-negative")
   expect_error(evaluated_panels(result, within = c(0.1, 0.2)), "non-negative")
@@ -233,26 +253,12 @@ test_that("`within` keeps a panel that is exactly `within` behind the best", {
 })
 
 test_that("a panel from the archive can be fitted", {
-  sim <- simulate_expression_data(p = 20, n = 30, k = 2, seed = 32)
-  result <- budget_search(sim)
+  result <- seed32_search()
   archive <- evaluated_panels(result)
   off_front <- which(is.na(archive$solution_id) & archive$feasible)[1]
   panel <- fit_panel(result, features = archive$base_features[[off_front]])
   expect_setequal(panel_base_features(panel),
                   archive$base_features[[off_front]])
-})
-
-test_that("an infeasible panel is archived without objective values", {
-  sim <- simulate_expression_data(p = 20, n = 30, k = 2, seed = 32)
-  result <- suppressWarnings(budget_search(
-    sim,
-    constraints = list(min_metric_constraint("auc", 0.75))
-  ))
-  archive <- evaluated_panels(result)
-  expect_true(any(!archive$feasible))
-  expect_true(all(is.na(archive$auc[!archive$feasible])))
-  expect_true(all(archive$auc[archive$feasible] >= 0.75))
-  expect_true(all(is.na(archive$solution_id[!archive$feasible])))
 })
 
 test_that("a result without an archive gives an empty data frame", {
@@ -295,24 +301,31 @@ test_that("max_evaluations bounds the number of panels fitted", {
   expect_identical(spent$generations, 30L)
   expect_gt(spent$distinct_panels, 40L)
 
-  for (budget in c(5L, 20L, 40L)) {
-    bounded <- budget_search(sim, maxiter = 30, max_evaluations = budget)
-    stats <- control_parameters(bounded)$search_stats
-    expect_lte(stats$distinct_panels, budget)
-    expect_identical(stats$distinct_panels, budget)
-    expect_identical(stats$stopped_by, "max_evaluations")
-    expect_lt(stats$generations, 30L)
-    expect_identical(nrow(evaluated_panels(bounded)), budget)
-    expect_gte(n_solutions(bounded), 1L)
-    expect_identical(control_parameters(bounded)$max_evaluations, budget)
-    expect_output(show(bounded), "stopped at max_evaluations")
-  }
+  budgets <- c(5L, 20L, 40L)
+  bounded <- lapply(budgets, function(budget) {
+    budget_search(sim, maxiter = 30, max_evaluations = budget)
+  })
+  stats <- lapply(bounded, function(r) control_parameters(r)$search_stats)
+  expect_identical(vapply(stats, `[[`, integer(1), "distinct_panels"), budgets)
+  expect_identical(vapply(stats, `[[`, character(1), "stopped_by"),
+                   rep("max_evaluations", 3))
+  expect_lt(max(vapply(stats, `[[`, integer(1), "generations")), 30L)
+  expect_identical(
+    vapply(bounded, function(r) nrow(evaluated_panels(r)), integer(1)),
+    budgets
+  )
+  expect_gte(min(vapply(bounded, n_solutions, integer(1))), 1L)
+  expect_identical(
+    vapply(bounded, function(r) control_parameters(r)$max_evaluations,
+           integer(1)),
+    budgets
+  )
+  expect_output(show(bounded[[2]]), "stopped at max_evaluations")
 
   # The panels scored before the budget ran out are the ones an unbounded
   # search scores first
-  bounded <- budget_search(sim, maxiter = 30, max_evaluations = 20)
   expect_identical(
-    evaluated_panels(bounded)$base_features,
+    evaluated_panels(bounded[[2]])$base_features,
     evaluated_panels(unbounded)$base_features[1:20]
   )
 })
@@ -371,6 +384,15 @@ test_that("an infeasible individual has no objective values in the history", {
     sim, record_history = TRUE,
     constraints = list(min_metric_constraint("auc", 0.85))
   ))
+  # An infeasible panel is archived without objective values, and is not on
+  # the front
+  archive <- evaluated_panels(result)
+  expect_true(any(!archive$feasible))
+  expect_true(all(is.na(archive$auc[!archive$feasible])))
+  expect_true(all(is.na(archive$solution_id[!archive$feasible])))
+  expect_true(any(archive$feasible))
+  expect_true(all(archive$auc[archive$feasible] >= 0.85))
+
   history <- nsga_history(result)
   infeasible <- is.na(history$auc)
   # Few panels reach an AUC of 0.85, so the early populations hold
