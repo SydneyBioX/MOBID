@@ -139,17 +139,11 @@ test_that("analyze_feature_stability handles empty features in solution", {
   expect_equal(stability$jaccard_matrix[2, 2], 1.0)
 })
 
-test_that("analyze_feature_stability accepts OptimizationResult", {
-  opt <- .make_mock_optimization_result()
-  stability <- analyze_feature_stability(opt)
-
-  expect_equal(stability$n_solutions, 3L)
-})
-
 test_that("analyze_feature_stability with base_features on OptimizationResult", {
   opt <- .make_mock_optimization_result()
   stability <- analyze_feature_stability(opt, feature_type = "base_features")
 
+  expect_equal(stability$n_solutions, 3L)
   expect_true(all(stability$frequencies$feature %in% c("A", "B", "C", "D")))
   # Jaccard for base features: sol1={A,B,C}, sol2={A,B,C,D}, sol3={A,B,C,D}
   # J(1,2) = 3/4 = 0.75, J(1,3) = 3/4 = 0.75, J(2,3) = 4/4 = 1.0

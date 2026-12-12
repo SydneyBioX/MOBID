@@ -24,7 +24,7 @@ test_that("plot_feature_stability respects top_n parameter", {
   p <- plot_feature_stability(stability, top_n = 5)
 
   plot_data <- ggplot2::ggplot_build(p)$data[[1]]
-  expect_lte(nrow(plot_data), 5L)
+  expect_equal(nrow(plot_data), 5L)
 })
 
 test_that("plot_feature_stability handles empty stability result", {
@@ -43,4 +43,5 @@ test_that("plot_feature_stability handles empty stability result", {
   p <- plot_feature_stability(stability)
 
   expect_s3_class(p, "ggplot")
+  expect_identical(ggplot2::layer_data(p, 1L)$label, "No features to display")
 })
