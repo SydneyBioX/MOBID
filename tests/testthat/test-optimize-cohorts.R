@@ -21,7 +21,7 @@ test_that("optimize_panel handles multiple cohorts", {
   }
 })
 
-test_that("optimize_panel intersects feature sets across cohorts", {
+test_that("by default optimize_panel intersects feature sets across cohorts", {
   skip_slow_tests()
   make_cohort <- function(seed, cols) {
     set.seed(seed)
@@ -46,7 +46,9 @@ test_that("optimize_panel intersects feature sets across cohorts", {
     nsga_control = list(popSize = 12, maxiter = 8)
   )
 
-  # All features in solutions should be from the intersection
+  # The default feature_alignment ("intersection") drops the features that
+  # only one cohort has, so the pool and every panel hold shared features only
+  expect_equal(sort(res@control$feature_pool), c("gene_common1", "gene_common2"))
   sols <- solutions(res)
   all_features <- unique(unlist(sols$features))
   expect_true(all(all_features %in% c("gene_common1", "gene_common2")))
@@ -93,36 +95,4 @@ test_that("feature_alignment = 'majority' keeps features in >= 50% cohorts", {
   expect_true("partial1" %in% pool_features)  # 3/4 = 75%
   expect_true("partial2" %in% pool_features)  # 2/4 = 50%
   expect_false(any(c("unique1", "unique2", "unique3", "unique4") %in% pool_features))
-})
-
-test_that("feature_alignment = 'intersection' is default and drops partial features", {
-  skip_slow_tests()
-  make_cohort <- function(seed, features) {
-    set.seed(seed)
-    n <- 200L
-    x <- matrix(rnorm(n * length(features)), nrow = n, ncol = length(features))
-    colnames(x) <- features
-    y <- factor(sample(c("No", "Yes"), n, replace = TRUE), levels = c("No", "Yes"))
-    list(x = x, y = y)
-  }
-
-  cohorts <- list(
-    make_cohort(1, c("geneA", "geneB", "geneC")),
-    make_cohort(2, c("geneA", "geneB", "geneD"))
-  )
-
-  x_list <- lapply(cohorts, `[[`, "x")
-  y_list <- lapply(cohorts, `[[`, "y")
-
-  res <- optimize_panel(
-    x = x_list,
-    y = y_list,
-    objectives = define_objectives(metrics = c("sensitivity", "specificity")),
-    max_features = 2,
-    feature_transform = "none",
-    feature_alignment = "intersection",
-    nsga_control = list(popSize = 12, maxiter = 5)
-  )
-
-  expect_equal(sort(res@control$feature_pool), c("geneA", "geneB"))
 })

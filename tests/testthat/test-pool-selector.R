@@ -106,13 +106,26 @@ test_that("a pool selector works with SummarizedExperiment input", {
     assays = list(counts = t(x)),
     colData = data.frame(status = sim$y_list[[1]], row.names = rownames(x))
   )
-  result <- suppressWarnings(small_search(
-    se, "status",
-    function(x_list, y_list) select_de_features(x_list, y_list, n_features = 6),
-    train_ratio = 0.7
-  ))
+  seen <- new.env()
+  selector <- function(x_list, y_list) {
+    seen$inputs <- list(x = x_list, y = y_list)
+    select_de_features(x_list, y_list, n_features = 6)
+  }
+  result <- suppressWarnings(small_search(se, "status", selector, train_ratio = 0.7))
+  from_se <- seen$inputs
+  seen$inputs <- NULL
+  from_matrix <- suppressWarnings(
+    small_search(x, sim$y_list[[1]], selector, train_ratio = 0.7)
+  )
+
+  # The selector gets the assay as a plain samples-by-features matrix, the
+  # same input it gets when the search is given the matrix itself
+  expect_identical(unname(vapply(from_se$x, function(m) class(m)[1], "")), "matrix")
+  expect_identical(from_se$x[[1]], x[rownames(from_se$x[[1]]), ])
+  expect_identical(from_se, seen$inputs)
   expect_length(feature_pool(result), 6)
   expect_true(all(feature_pool(result) %in% colnames(x)))
+  expect_identical(feature_pool(result), feature_pool(from_matrix))
 })
 
 test_that("a pool selector must return usable feature names", {
