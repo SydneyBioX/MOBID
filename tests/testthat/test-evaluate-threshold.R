@@ -16,8 +16,10 @@ test_that("find_threshold_for_sensitivity achieves target sensitivity", {
 
   result <- find_threshold_for_sensitivity(panel, x, y, target_sensitivity = 0.90)
 
-  # Sensitivity should be at or near target (within tolerance due to discrete points)
-  expect_gte(result$sensitivity, 0.85)
+  # The chosen ROC point reaches the target, and the threshold is not the
+  # trivial one that calls every sample positive (specificity 0)
+  expect_gte(result$sensitivity, 0.90)
+  expect_gt(result$specificity, 0.5)
 })
 
 # ============================================================================
@@ -43,8 +45,10 @@ test_that("evaluate_panel_at_sensitivity combines threshold finding and evaluati
   # The cutoff used should match the threshold found
   expect_equal(result$cutoff, result$target_sensitivity_info$threshold)
 
-  # The sensitivity in the result should be near target
-  expect_gte(result$metrics["sensitivity"], 0.85)
+  # The metrics at that cut-off reach the target without calling every
+  # sample positive
+  expect_gte(result$metrics["sensitivity"], 0.90)
+  expect_gt(result$metrics["specificity"], 0.5)
 })
 
 test_that("a calibrated panel is evaluated at its calibrated threshold", {

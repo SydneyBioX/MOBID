@@ -68,4 +68,12 @@ test_that("fit_np_panel with explicit features works", {
   ))
 
   expect_equal(panel@features, explicit_features)
+  # The panel carries the NP fit and its calibration, not only the features
+  expect_s3_class(panel@model, "npc")
+  expect_equal(panel@np_alpha, 0.1)
+  expect_equal(panel@np_delta, 0.1)
+  expect_true(is.finite(panel@np_threshold))
+  # With minimize_FPR = TRUE and split = 1 the threshold is nproc's
+  # NP-calibrated cutoff, not the empirical fallback
+  expect_equal(panel@np_threshold, panel@model$fits[[1L]]$cutoff)
 })
